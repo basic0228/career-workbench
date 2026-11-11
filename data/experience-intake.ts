@@ -58,7 +58,7 @@ export function makeIntakeDraft(
   draft.group ||= candidate.project;
   draft.period ||= candidate.period;
   draft.skills=[...new Set([draft.skills,candidate.skills].filter(Boolean))].join(" · ").slice(0,300);
-  draft.tech=[...new Set([...draft.tech,...confirmedTech])];
+  draft.directTech=[...new Set([...(draft.directTech??[]),...confirmedTech])];
   for(const key of ["background","requirements","problem","action","result","improve"] as const)
     draft[key]=append(draft[key],candidate[key]);
   draft.resume ||= candidate.resume;

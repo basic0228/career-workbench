@@ -181,6 +181,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
             {source.excerpt&&<p>{source.excerpt}</p>}
           </li>)}</ul>
           {candidate.tech.length>0&&<fieldset className="tech-field"><legend>내가 실제 사용한 기술 선택</legend>
+            <p className="studio-hint">선택한 기술은 프로젝트 기술 관리에도 검토 후보로 표시돼요.</p>
             <div className="tech-options">{candidate.tech.map(tech=><label key={tech}><input type="checkbox" checked={current.checked.includes(tech)}
               disabled={!!busy||current.saved} onChange={event=>{
                 const checked=event.target.checked;

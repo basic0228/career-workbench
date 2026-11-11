@@ -12,7 +12,7 @@ export async function GET() {
   if(!user)return reply({error:"작업실에 로그인해 주세요."},401);
   const [record]=await getDb().select({data:projectGroupSettings.data}).from(projectGroupSettings)
     .where(eq(projectGroupSettings.owner,user.userId));
-  return reply(record?projectGroups.parse(JSON.parse(record.data)):user.legacy?defaultProjectGroups:{groups:[],revision:0});
+  return reply(record?projectGroups.parse(JSON.parse(record.data)):user.legacy?defaultProjectGroups:{groups:[],technologies:[],revision:0});
 }
 
 export async function PUT(request:Request) {
@@ -21,18 +21,22 @@ export async function PUT(request:Request) {
   if(!request.headers.get("content-type")?.startsWith("application/json")||request.headers.get("sec-fetch-site")==="cross-site")
     return reply({error:"요청을 확인해 주세요."},403);
   const raw=await request.text();
-  if(raw.length>350000)return reply({error:"저장할 그룹 설정이 너무 깁니다."},413);
+  if(raw.length>350000)return reply({error:"저장할 프로젝트 설정이 너무 깁니다."},413);
   let value:unknown;
   try{value=JSON.parse(raw);}catch{return reply({error:"입력 형식을 확인해 주세요."},400);}
   const parsed=projectGroups.safeParse(value);
-  if(!parsed.success)return reply({error:"그룹 이름과 프로젝트 분류를 확인해 주세요."},400);
+  if(!parsed.success)return reply({error:"프로젝트 설정을 확인해 주세요."},400);
   const item=parsed.data;
+  const db=getDb();
+  const matchingRevision=and(eq(projectGroupSettings.owner,user.userId),eq(projectGroupSettings.revision,item.revision));
+  if(item.revision>0&&!Object.hasOwn(value as object,"technologies")){
+    const [record]=await db.select({data:projectGroupSettings.data}).from(projectGroupSettings).where(matchingRevision);
+    if(record)item.technologies=projectGroups.parse(JSON.parse(record.data)).technologies;
+  }
   const saved={...item,revision:item.revision+1};
   const row={owner:user.userId,data:JSON.stringify(saved),revision:saved.revision};
-  const db=getDb();
   const changed=item.revision===0
     ?await db.insert(projectGroupSettings).values(row).onConflictDoNothing().returning({owner:projectGroupSettings.owner})
-    :await db.update(projectGroupSettings).set(row).where(and(eq(projectGroupSettings.owner,user.userId),
-      eq(projectGroupSettings.revision,item.revision))).returning({owner:projectGroupSettings.owner});
+    :await db.update(projectGroupSettings).set(row).where(matchingRevision).returning({owner:projectGroupSettings.owner});
   return changed.length?reply(saved):reply({error:"다른 창에서 먼저 저장했습니다. 새로고침 후 다시 시도해 주세요."},409);
 }

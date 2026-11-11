@@ -8,7 +8,8 @@ import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolv
 import type {Experience} from "../data/model";
 import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
 import {documentAnswers,resolveEssaySource,type EssayAnswer} from "../data/document-essays";
-import {paperProjects,savedDocumentData,type PaperExperience,type PaperProjects,type SavedDocument} from "../data/saved-documents";
+import {personalProjectTech,projectKey,type ProjectTechnology} from "../data/project-technologies";
+import {paperProjects,projectSkills,savedDocumentData,type PaperExperience,type PaperProjects,type SavedDocument} from "../data/saved-documents";
 import DocumentEssayEditor from "./document-essay-editor";
 import "./document-studio.css";
 import {openDocumentPrint} from "./document-print";
@@ -24,8 +25,8 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
-export default function DocumentStudio({items,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
-  items:Experience[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
+export default function DocumentStudio({items,projectTechnologies,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
+  items:Experience[];projectTechnologies?:ProjectTechnology[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
   initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
 }) {
   const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??"resume");
@@ -83,11 +84,18 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     ...item,tech:item.tech??liveTechById.get(item.id)??[],
   }));
   const savedIds=new Set(savedSnapshots.map(item=>item.id));
+  const projectTechByKey=new Map(projectTechnologies?.map(item=>[projectKey(item),item.tech]));
+  const legacyProjects=new Set(savedSnapshots.filter(item=>item.projectGroup===undefined).map(item=>item.project));
   const liveSnapshots=resolveDocument({...current,experienceIds},items).flatMap(([,entries])=>
-    entries.filter(item=>!savedIds.has(item.id)).map(item=>({
-      id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,
-      sentence:documentSentence(current,item),tech:item.tech,
-    })));
+    entries.filter(item=>!savedIds.has(item.id)).map(item=>{
+      const confirmed=projectTechByKey.get(projectKey(item))??[];
+      return {
+        id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,
+        projectGroup:legacyProjects.has(item.project)?undefined:item.group,projectTech:confirmed,
+        sentence:documentSentence(current,item),tech:personalProjectTech(item,confirmed),
+      };
+    }));
+  const waitingForProjectTech=!projectTechnologies&&liveSnapshots.length>0;
   const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots]);
   const addableExperiences=items.filter(item=>!experienceIds.includes(item.id));
   const count=projects.reduce((total,[,entries])=>total+entries.length,0);
@@ -133,6 +141,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   }
   function review(event:FormEvent) {
     event.preventDefault();
+    if(waitingForProjectTech){setError("프로젝트 기술을 불러온 뒤 다시 시도해 주세요.");return;}
     if(!count){setError("문서에 포함할 경험을 하나 이상 추가해 주세요.");return;}
     const exceeded=draft?.essayAnswers?.find(answer=>answer.characterLimit>0&&Array.from(answer.text).length>answer.characterLimit);
     if(exceeded){setError("‘"+exceeded.question+"’의 글자 수 제한을 확인해 주세요.");return;}
@@ -141,7 +150,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     setDraft(parsed.data);setReviewed(true);setError("");
   }
   async function saveOutput() {
-    if(!draft||!reviewed||busy)return;
+    if(!draft||!reviewed||busy||waitingForProjectTech)return;
     setBusy(true);setError("");
     try{
       const experienceIds=projects.flatMap(([,entries])=>entries.map(item=>item.id));
@@ -167,12 +176,12 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     update("experienceIds",moved(projects,index,direction).flatMap(([,entries])=>entries.map(item=>item.id)));
   }
   function moveExperience(project:string,index:number,direction:-1|1) {
-    update("experienceIds",projects.flatMap(([key,entries])=>(key===project?moved(entries,index,direction):entries).map(item=>item.id)));
+    update("experienceIds",projects.flatMap(([,entries,key])=>(key===project?moved(entries,index,direction):entries).map(item=>item.id)));
   }
 
   const exportTitle=[name,documentKinds[kind],documentTitle.trim()||current.title].join(" - ");
   const canEdit=ready&&loaded&&(kind!=="resume"||!!profile||!!initialDocument);
-  const availableForOutput=canEdit&&!!count;
+  const availableForOutput=canEdit&&!!count&&!waitingForProjectTech;
   const exportDisabled=!availableForOutput||!!(draft&&!reviewed);
   useEffect(()=>{
     if(startEditing&&canEdit&&!started.current){started.current=true;editOutput();}
@@ -227,6 +236,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
         </div>
       </aside>
       <div className="studio-work">
+        {waitingForProjectTech&&<p className="studio-hint">프로젝트 기술을 불러오면 문서를 저장하거나 출력할 수 있어요.</p>}
         {error&&<p className="alert" role="alert">{error}</p>}
         {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
         {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본을 문서 편집에서 확인해 주세요.</p>}
@@ -250,14 +260,14 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             }}><Plus size={15}/> 추가</button>
           </div>}
           {!count&&<p className="studio-hint">{items.length?"경험을 하나 이상 추가해 주세요.":"경험 목록에 기록을 추가한 뒤 문서에 담을 수 있어요."}</p>}
-          <ol className="output-order">{projects.map(([project,entries],projectIndex)=><li key={project}>
+          <ol className="output-order">{projects.map(([project,entries,key],projectIndex)=><li key={key}>
             <div className="output-order-row"><strong>{project}</strong>
               <button className="icon" type="button" aria-label={project+" 위로"} disabled={projectIndex===0} onClick={()=>moveProject(projectIndex,-1)}><ArrowUp size={15}/></button>
               <button className="icon" type="button" aria-label={project+" 아래로"} disabled={projectIndex===projects.length-1} onClick={()=>moveProject(projectIndex,1)}><ArrowDown size={15}/></button>
             </div>
             <ol>{entries.map((item,index)=><li key={item.id} className="output-order-row"><span>{item.title}</span>
-              {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(project,index,-1)}><ArrowUp size={15}/></button>
-                <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(project,index,1)}><ArrowDown size={15}/></button></>}
+              {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(key,index,-1)}><ArrowUp size={15}/></button>
+                <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(key,index,1)}><ArrowDown size={15}/></button></>}
               <button className="icon" type="button" aria-label={item.title+" 문서에서 제외"}
                 onClick={()=>update("experienceIds",experienceIds.filter(id=>id!==item.id))}><X size={15}/></button>
             </li>)}</ol>
@@ -319,20 +329,20 @@ function DocumentPaper({version,kind,template,projects,common,profileAsOf,answer
       {common&&<ResumeCredentials profile={common}/>}
       <section className="doc-section">
         <h3>{compact?"주요 프로젝트":"프로젝트별 수행 내용"}</h3>
-        {projects.map(([project,entries],index)=>{
+        {projects.map(([project,entries,key],index)=>{
           const periods=[...new Set(entries.map(item=>item.period.split("\n")[0]).filter(Boolean))];
           const groupPeriod=compact||periods.length===1?periods.join(" · "):"";
-          return <section className="doc-project" key={project}>
+          return <section className="doc-project" key={key}>
             <div className={template==="scan"?"doc-scan-project-head":"doc-project-head"}>
               {template==="scan"&&<span className="doc-scan-number" aria-hidden="true">{String(index+1).padStart(2,"0")}</span>}
               <div className="doc-project-meta"><h4>{project}</h4>
                 {groupPeriod&&<p className="doc-period">{groupPeriod}</p>}
               </div>
             </div>
+            {(!compact||entries.some(item=>item.projectTech!==undefined))&&<SkillTags skills={projectSkills(entries)} label="프로젝트 사용 기술"/>}
             {compact?
               <ul className="doc-bullets">{entries.map(item=><li key={item.id}>{item.sentence}</li>)}</ul>
             :<>
-              <SkillTags skills={documentSkills(entries)} label="프로젝트 사용 기술"/>
               {entries.map(item=>{
                 const sentence=item.sentence;
                 const action=item.action.trim();

@@ -8,10 +8,12 @@ export const paperExperience=z.object({
   id:z.string().regex(/^[a-zA-Z0-9-]{1,48}$/),
   title:z.string().max(300),project:z.string().max(300),period:z.string().max(300),
   action:z.string().max(12000),result:z.string().max(12000),sentence:z.string().max(12000),
+  projectGroup:z.string().max(300).optional(),
+  projectTech:z.array(z.enum(technologies)).max(technologies.length).optional(),
   tech:z.array(z.enum(technologies)).max(technologies.length).optional(),
 });
 export type PaperExperience=z.infer<typeof paperExperience>;
-export type PaperProjects=[string,PaperExperience[]][];
+export type PaperProjects=[string,PaperExperience[],string][];
 
 export const savedDocumentData=z.object({
   id:z.string().uuid(),
@@ -33,12 +35,18 @@ export type SavedDocument=z.infer<typeof savedDocumentData>;
 
 export function paperProjects(ids:string[],experiences:PaperExperience[]):PaperProjects{
   const byId=new Map(experiences.map(item=>[item.id,item]));
-  const groups=new Map<string,PaperExperience[]>();
+  const groups=new Map<string,PaperProjects[number]>();
   for(const id of ids){
     const item=byId.get(id);
     if(!item)continue;
-    const group=groups.get(item.project)??[];
-    group.push(item);groups.set(item.project,group);
+    const key=JSON.stringify([item.projectGroup??"",item.project]);
+    const group=groups.get(key)??[item.project,[],key];
+    group[1].push(item);groups.set(key,group);
   }
-  return [...groups];
+  return [...groups.values()];
+}
+
+
+export function projectSkills(entries:PaperExperience[]){
+  return [...new Set(entries.flatMap(item=>item.projectTech??item.tech??[]))];
 }

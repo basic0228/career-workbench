@@ -7,10 +7,11 @@ import {Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
 import DocumentStudio from "./document-studio";
 import {documentKinds,type DocumentVersion} from "../data/documents";
 import {savedDocumentData,type SavedDocument} from "../data/saved-documents";
+import type {ProjectTechnology} from "../data/project-technologies";
 import type {Experience} from "../data/model";
 
-export default function DocumentManager({items,ready,versionsReady,saved,onManage,onDirtyChange}:{
-  items:Experience[];ready:boolean;versionsReady:boolean;saved:DocumentVersion[];onManage:()=>void;onDirtyChange:(dirty:boolean)=>void;
+export default function DocumentManager({items,projectTechnologies,ready,versionsReady,saved,onManage,onDirtyChange}:{
+  items:Experience[];projectTechnologies?:ProjectTechnology[];ready:boolean;versionsReady:boolean;saved:DocumentVersion[];onManage:()=>void;onDirtyChange:(dirty:boolean)=>void;
 }){
   const [documents,setDocuments]=useState<SavedDocument[]>([]);
   const [loaded,setLoaded]=useState(false);
@@ -74,7 +75,7 @@ export default function DocumentManager({items,ready,versionsReady,saved,onManag
     </section>
     {editing&&<p className="studio-hint saved-document-editing">문서를 전환하려면 편집을 저장하거나 취소해 주세요.</p>}
     {active||saved.length>0?<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} startEditing={startEditing}
-      onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} ready={ready&&loaded} saved={saved} onManage={onManage}/>
+      onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} projectTechnologies={projectTechnologies} ready={ready&&loaded} saved={saved} onManage={onManage}/>
       :<section className="panel"><p>{versionsReady?"새 문서에 사용할 이력서 버전을 먼저 추가해 주세요.":"이력서 버전을 불러오는 중입니다."}</p>
         {versionsReady&&<button type="button" className="outline" onClick={onManage}>이력서 비교에서 버전 관리</button>}</section>}
     {deleting&&<DeleteDocument item={deleting} onClose={()=>setDeleting(null)} onDelete={id=>{

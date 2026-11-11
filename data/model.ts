@@ -25,6 +25,7 @@ export const experience = z.object({
   id: z.string().regex(/^[a-zA-Z0-9-]{1,48}$/),
   group: line.trim().min(1), project: line.trim().min(1), title: line.trim().min(1),
   period: line, skills: line, tech: z.array(z.enum(technologies)).max(technologies.length),
+  directTech: z.array(z.enum(technologies)).max(technologies.length).optional(),
   background: body, requirements: body, problem: body, action: body, result: body,
   status: z.enum(states), location: body, resume: body, improve: body,
   refs: z.array(z.object({label: line.trim().min(1),url: z.string().max(2048).url().regex(/^https?:\/\//i)})).max(20),
