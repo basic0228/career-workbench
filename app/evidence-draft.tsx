@@ -4,6 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import {Sparkles} from "lucide-react";
 import {evidenceDraftFields,evidenceDraftResult,intakeAccept,intakeBytes,intakeExtension,intakeFileCount} from "../data/experience-intake";
 import type {Experience} from "../data/model";
+import DraftPrerequisite from "./draft-prerequisite";
 import {prepareIntakeFiles} from "./intake-files";
 
 const endpoint="/api/experience-intake";
@@ -38,28 +39,29 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review}:{draf
   useEffect(()=>()=>request.current?.abort(),[]);
   const mode=review?"review":"draft";
 
+  const sources=new Map<string,string>();
+  for(const ref of draft.refs){
+    const path=attachmentPath(ref.url);
+    if(path)sources.set(path,ref.label);
+  }
+  const supports=(name:string)=>intakeAccept.split(",").includes("."+intakeExtension(name));
+  const attached=[...sources].filter(([,name])=>supports(name));
+  const local=(pendingFiles??[]).filter(file=>supports(file.name));
+  const count=attached.length+local.length;
+  const reviewReady=evidenceDraftFields.keyof().options.some(key=>draft[key].trim());
+  const needInput=review&&!reviewReady;
+  const blocked=count>intakeFileCount?"분석할 첨부 파일을 5개 이하로 줄여 주세요.":
+    needInput?"경험 제목이나 내용을 하나 이상 입력하면 검토할 수 있어요.":
+    !review&&!count?"PDF, 이미지, DOCX, XLSX, PPTX 또는 텍스트 파일을 첨부해 주세요.":"";
+  const hintId=review?"ai-review-prerequisite":"ai-draft-prerequisite";
+
   async function run(){
-    if(request.current)return;
-    if(review&&!evidenceDraftFields.keyof().options.some(key=>draft[key].trim())){
-      setMessage("검토할 경험 내용을 먼저 입력해 주세요.");
-      return;
-    }
+    if(request.current||blocked)return;
     const controller=new AbortController();
     request.current=controller;
     const {signal}=controller;
     setBusy(true);setMessage("");setChanges([]);setSelected([]);
     try {
-      const sources=new Map<string,string>();
-      for(const ref of draft.refs){
-        const path=attachmentPath(ref.url);
-        if(path)sources.set(path,ref.label);
-      }
-      const supports=(name:string)=>intakeAccept.split(",").includes("."+intakeExtension(name));
-      const attached=[...sources].filter(([,name])=>supports(name));
-      const local=(pendingFiles??[]).filter(file=>supports(file.name));
-      const count=attached.length+local.length;
-      if(!review&&!count)throw Error("분석할 근거 파일을 먼저 연결해 주세요. PDF, 이미지, DOCX, XLSX, PPTX, 텍스트 파일을 사용할 수 있어요.");
-      if(count>intakeFileCount)throw Error("연결한 분석 가능 파일을 5개 이하로 줄여 주세요.");
       const files=[...local];
       let size=files.reduce((sum,file)=>sum+file.size,0);
       for(const [path,name] of attached){
@@ -129,11 +131,15 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review}:{draf
   }
 
   return <div className="evidence-ai">
-    <button className="quiet" type="button" disabled={busy} onClick={run}>
+    <button className="quiet" type="button" disabled={busy||!!blocked} aria-describedby={hintId} onClick={run}>
       <Sparkles size={14}/> {review?"AI 보강 제안":"근거로 초안 채우기"}
     </button>
-    {!review&&<small>연결한 첨부 파일을 OpenAI로 분석합니다. 외부 링크는 제목만 참고합니다.</small>}
-    {review&&<small>입력 내용과 연결한 첨부 파일을 OpenAI로 검토합니다.</small>}
+    {blocked?<DraftPrerequisite id={hintId} message={blocked}
+      target={needInput&&count<=intakeFileCount?"experience-title":review?"experience-attachments":undefined}
+      label={needInput&&count<=intakeFileCount?"경험 제목 입력하기":"첨부 파일 보기"}/>:
+      <small id={hintId}>{count
+        ?`첨부 파일 ${count}개를 OpenAI로 분석해요. 최대 5개, 합계 8MB까지예요.`
+        :"입력한 내용을 OpenAI로 검토해요. 첨부 파일 없이도 검토할 수 있어요."}</small>}
     {(busy||message)&&<small role="status">{busy?"AI가 근거와 입력 내용을 검토하는 중…":message}</small>}
     {!!changes.length&&<fieldset className="evidence-ai-changes">
       <legend>입력창에 반영할 제안</legend>

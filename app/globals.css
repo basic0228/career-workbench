@@ -296,3 +296,10 @@ textarea{resize:vertical;line-height:1.55}
 .evidence-ai-changes input[type=checkbox]{width:auto;margin-top:4px;flex-shrink:0}
 .evidence-ai-changes .pre{display:block;overflow-wrap:anywhere;font-size:13px}
 .evidence-ai-changes button{justify-self:start}
+
+.draft-prerequisite{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;color:var(--muted);font-size:12px}
+.draft-prerequisite small{font-size:inherit}
+.draft-prerequisite button{font-size:12px;padding:3px 5px}
+.evidence-shortcut{align-self:flex-start;margin:6px 0}
+.evidence-editor>.field+.field,.evidence-editor>.evidence-attachments+.field{margin-top:10px}
+#experience-attachments:focus{outline:2px solid var(--primary);outline-offset:4px;border-radius:2px}
