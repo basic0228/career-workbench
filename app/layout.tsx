@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import NotificationProvider from "./notifications";
 
 export const metadata: Metadata = {
   title:"경력 작업실",
@@ -9,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
-  return <html lang="ko"><body>{children}</body></html>;
+  return <html lang="ko"><body><NotificationProvider>{children}</NotificationProvider></body></html>;
 }

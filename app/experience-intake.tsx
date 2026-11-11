@@ -1,5 +1,6 @@
 "use client";
 
+import {useNotify} from "./notifications";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ArrowRight,FileUp,MessageCircle,Sparkles,Trash2} from "lucide-react";
 import {
@@ -31,6 +32,7 @@ async function send(body:BodyInit,signal:AbortSignal,json=false){
 }
 
 export default function ExperienceIntake({items,ready,active,onApply}:IntakeProps){
+  const notify=useNotify();
   const [availability,setAvailability]=useState<boolean|null>(null);
   const [files,setFiles]=useState<File[]>([]);
   const [summary,setSummary]=useState("");
@@ -92,6 +94,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
       const result=intakeAnalysis.parse(await send(form,signal));
       const clipped=metadata.filter(file=>file.truncated).map(file=>file.name);
       setSummary([result.message,clipped.length?"일부만 분석한 자료: "+clipped.join(", "):""].filter(Boolean).join("\n"));
+      if(result.candidates.length)notify(`경험 후보 ${result.candidates.length}개를 찾았어요.`);
       setCandidates(result.candidates.map(candidate=>({candidate,turns:[],checked:[],saved:false})));
       setSelected(0);setTarget("");setAttach(false);setAnswer("");
     });
@@ -144,7 +147,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
         </li>)}</ul>
         {availability===false&&<p className="intake-muted" role="status">관리자가 OpenAI 분석을 연결한 뒤 사용할 수 있어요.</p>}
         {!candidates&&<>
-          <p className="intake-muted">분석을 누르면 PDF·이미지 원본 또는 문서에서 추출한 텍스트가 OpenAI에 전송됩니다.</p>
+          <p className="intake-muted">PDF·이미지 원본 또는 문서에서 추출한 텍스트가 OpenAI에 전송돼요.</p>
           <button type="button" className="primary" disabled={!files.length||!canAnalyze||!!busy} onClick={()=>void analyze()}>
             <Sparkles size={16}/> OpenAI로 분석
           </button>
@@ -198,7 +201,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
           </section>
           <section className="intake-destination">
             <h3>경험에 반영</h3>
-            {current.saved?<p role="status">이 후보를 저장했어요.</p>:<>
+            {current.saved?<span className="badge green">저장됨</span>:<>
               <label className="field"><span>저장할 경험</span><select value={target} disabled={!!busy} onChange={event=>setTarget(event.target.value)}>
                 <option value="">새 경험으로 추가</option>
                 {projectMatch.length>0&&<optgroup label="같은 프로젝트">{projectMatch.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>}

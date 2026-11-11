@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
 import {ArrowLeft,Check,Database,Plus,Settings,X} from "lucide-react";
 import {emptyResumeProfile,formatProfilePhone,profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,resumeProfileInput,type ResumeProfile} from "../data/resume-profile";
@@ -14,7 +16,7 @@ export default function ResumeProfileCard({legacy=false}:{legacy?:boolean}){
   const [loaded,setLoaded]=useState(false);
   const [open,setOpen]=useState(false);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const notify=useNotify();
   const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
     const controller=new AbortController();
@@ -40,12 +42,11 @@ export default function ResumeProfileCard({legacy=false}:{legacy?:boolean}){
       <div className="profile-employment-actions">
         {recent&&<span className={`badge ${recent.current?"green":""}`}>{recent.current?"재직 중":"경력 종료"}</span>}
         <button type="button" className="icon profile-settings" aria-label="이력서 공통 정보 설정"
-          title="이력서 공통 정보 설정" disabled={!loaded} onClick={()=>{setOpen(true);setNotice("");}}><Settings size={19}/></button>
+          title="이력서 공통 정보 설정" disabled={!loaded} onClick={()=>setOpen(true)}><Settings size={19}/></button>
       </div>
     </div>
     {error&&<p className="alert" role="alert">{error} <button className="quiet" type="button" onClick={()=>{setError("");setAttempt(value=>value+1);}}>다시 불러오기</button></p>}
-    {notice&&<p className="profile-saved" role="status">{notice}</p>}
-    {open&&<ProfileEditor initial={profile} onClose={()=>setOpen(false)} onSave={value=>{setProfile(value);setOpen(false);setNotice("이력서 공통 정보를 저장했습니다.");}}/>}
+    {open&&<ProfileEditor initial={profile} onClose={()=>setOpen(false)} onSave={value=>{setProfile(value);setOpen(false);notify("이력서 공통 정보를 저장했습니다.");}}/>}
   </>;
 }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useEffect,useRef,useState} from "react";
 import {FileUp,FolderOpen,Plus} from "lucide-react";
 import {evidenceAccept,evidenceFileLimit,isSupportedEvidenceFile,type EvidenceFile,type EvidenceFilePage} from "../data/evidence-files";
@@ -26,30 +28,30 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
   const [files,setFiles]=useState<EvidenceFile[]|null>(null);
   const [cursor,setCursor]=useState<string>();
   const [busy,setBusy]=useState("");
-  const [message,setMessage]=useState("");
+  const notify=useNotify();
   useEffect(()=>()=>task.current?.abort(),[]);
 
   function attach(file:EvidenceFile) {
     const url=fileUrl(file.id);
-    if(linked.includes(url)){setMessage("이미 이 경험에 연결한 파일입니다.");return;}
-    if(onAttach({label:file.name,url}))setMessage("근거에 추가했어요. 경험을 저장하면 파일 연결이 반영됩니다.");
-    else setMessage("파일은 보관함에 업로드됐어요. 이 경험의 근거가 20개 미만이면 다시 연결할 수 있습니다.");
+    if(linked.includes(url)){notify("이미 이 경험에 연결한 파일이에요.","info");return;}
+    if(onAttach({label:file.name,url}))notify("근거 파일을 추가했어요. 경험을 저장하면 연결돼요.");
+    else notify("파일은 보관함에 저장됐어요. 근거가 20개 미만일 때 연결할 수 있어요.","info");
   }
 
   async function upload(file:File) {
     if(task.current||full)return;
     if(!isSupportedEvidenceFile(file.name)||!file.size||file.size>evidenceFileLimit){
-      setMessage("지원하는 형식의 15MB 이하 파일을 선택해 주세요.");return;
+      notify("지원하는 형식의 15MB 이하 파일을 선택해 주세요.","error");return;
     }
     const controller=new AbortController();
-    task.current=controller;setBusy("파일 올리는 중…");setMessage("");
+    task.current=controller;setBusy("파일 올리는 중…");
     try{
       const result=await uploadEvidenceFile(file,controller.signal);
       if(controller.signal.aborted)return;
       setFiles(previous=>previous?[result,...previous.filter(entry=>entry.id!==result.id)]:null);
       attach(result);
     }catch(err){
-      if(!controller.signal.aborted)setMessage(err instanceof Error?err.message:"파일을 올리지 못했습니다.");
+      if(!controller.signal.aborted)notify(err instanceof Error?err.message:"파일을 올리지 못했어요.","error");
     }finally{
       if(task.current===controller){task.current=null;setBusy("");}
     }
@@ -58,7 +60,7 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
   async function list(next?:string) {
     if(task.current)return;
     const controller=new AbortController();
-    task.current=controller;setBusy("파일 목록 불러오는 중…");setMessage("");
+    task.current=controller;setBusy("파일 목록 불러오는 중…");
     try{
       const query=next?"?"+new URLSearchParams({cursor:next}):"";
       const response=await fetch(endpoint+query,{cache:"no-store",signal:controller.signal});
@@ -68,7 +70,7 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
       setFiles(previous=>next?[...(previous??[]),...result.files]:result.files);
       setCursor(result.cursor);
     }catch(err){
-      if(!controller.signal.aborted)setMessage(err instanceof Error?err.message:"파일 목록을 불러오지 못했습니다.");
+      if(!controller.signal.aborted)notify(err instanceof Error?err.message:"파일 목록을 불러오지 못했어요.","error");
     }finally{
       if(task.current===controller){task.current=null;setBusy("");}
     }
@@ -85,8 +87,7 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
         setExpanded(!expanded);if(!expanded)void list();
       }}><FolderOpen size={16}/> 올린 파일 선택</button>
     </div>
-    {expanded&&<small>PDF·문서·이미지·텍스트 · 파일당 15MB</small>}
-    {(busy||message)&&<small className="evidence-file-status" role="status">{busy||message}</small>}
+    {busy&&<small className="evidence-file-status" role="status">{busy}</small>}
     {expanded&&files&&<div className="evidence-file-list">
       {!files.length&&<p>올린 파일이 없습니다.</p>}
       <ul>{files.map(file=>{

@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useRef,useState,type FormEvent} from "react";
 import JobRoleFields from "./job-role-fields";
 import {CircleUserRound, LogOut, X} from "lucide-react";
@@ -14,20 +16,19 @@ export default function AccountMenu({account}:{account:WorkbenchAccount}) {
   const dialog=useRef<HTMLDialogElement>(null);
 
   const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState("");
+  const notify=useNotify();
 
   async function saveRole(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const data=new FormData(event.currentTarget);
     setBusy(true);
-    setMessage("");
     try{
       const response=await fetch("/api/account/job-role",{
         method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jobRole:data.get("jobRole"),customJobRole:data.get("customJobRole")}),
       });
       if(!response.ok)throw new Error();
-      setMessage("직무를 저장했어요. 다음 AI 분석부터 반영돼요.");
-    }catch{setMessage("직무를 저장하지 못했어요. 다시 시도해 주세요.");}
+      notify("직무를 저장했어요. 다음 AI 분석부터 반영돼요.");
+    }catch{notify("직무를 저장하지 못했어요. 다시 시도해 주세요.","error");}
     finally{setBusy(false);}
   }
 
@@ -48,7 +49,6 @@ export default function AccountMenu({account}:{account:WorkbenchAccount}) {
       <form className="access-form" onSubmit={saveRole}>
         <JobRoleFields initialRole={account.jobRole} disabled={busy}/>
         <button className="outline" type="submit" disabled={busy}>{busy?"저장 중…":"직무 저장"}</button>
-        {message&&<small role="status">{message}</small>}
       </form>
       <form action="/api/account/logout" method="post">
         <button className="outline account-logout" type="submit"><LogOut size={16}/> 작업실 로그아웃</button>

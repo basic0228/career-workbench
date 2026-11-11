@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ArrowDown,ArrowUp,Check,Download,FileText,Layers3,Pencil,Printer} from "lucide-react";
 import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolveDocument,templates,type DocumentOutput,type DocumentKind,type DocumentVersion,type TemplateKey} from "../data/documents";
@@ -42,7 +44,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   const [pdfBusy,setPdfBusy]=useState(false);
   const paperRef=useRef<HTMLDivElement>(null);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const notify=useNotify();
   const editorRef=useRef<HTMLFormElement>(null);
   const previewRef=useRef<HTMLDivElement>(null);
   const editing=!!draft;
@@ -103,7 +105,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     setDraft({kind,versionId:base.id,name,headline,summary,company,employment,contact,
       experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0});
     if(!documentTitle.trim())setDocumentTitle((base.title+" "+documentKinds[kind]).slice(0,100));
-    setReviewed(false);setNotice("");setError("");
+    setReviewed(false);setError("");
   }
   function update<K extends keyof DocumentOutput>(key:K,value:DocumentOutput[K]) {
     setDraft(previous=>previous&&{...previous,[key]:value});
@@ -155,7 +157,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     const article=paperRef.current?.querySelector<HTMLElement>(".print-document");
     if(!article)return;
     setError("");
-    if(!openDocumentPrint(article,exportTitle))setError("인쇄 탭이 차단됐어요. 브라우저에서 팝업을 허용하거나 이 화면에서 Ctrl+P를 눌러 주세요.");
+    if(!openDocumentPrint(article,exportTitle))notify("인쇄 탭이 차단됐어요. 브라우저에서 팝업을 허용하거나 이 화면에서 Ctrl+P를 눌러 주세요.","error");
   }
   async function savePdf() {
     const article=paperRef.current?.querySelector<HTMLElement>(".print-document");
@@ -164,8 +166,9 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     try{
       const {downloadDocumentPdf}=await import("./document-export");
       await downloadDocumentPdf(article,template,exportTitle);
+      notify("PDF 다운로드를 시작했어요.");
     }catch(err){
-      setError(err instanceof Error?err.message:"PDF를 만들지 못했습니다.");
+      notify(err instanceof Error?err.message:"PDF를 만들지 못했어요.","error");
     }finally{setPdfBusy(false);}
   }
 
@@ -175,14 +178,14 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
         <div className="studio-block"><h2><FileText size={17}/> 문서 설정</h2>
           <div className="studio-kind" aria-label="문서 종류">{Object.entries(documentKinds).map(([key,label])=>
             <button key={key} type="button" className={kind===key?"active":""} aria-pressed={kind===key} disabled={!!draft||!!initialDocument}
-              onClick={()=>{setKind(key as DocumentKind);setNotice("");}}>{label}</button>)}</div>
-          <label className="field"><span>문서 버전</span><select value={current.id} disabled={!!draft||!!initialDocument} onChange={event=>{setSelected(event.target.value);setNotice("");}}>
+              onClick={()=>setKind(key as DocumentKind)}>{label}</button>)}</div>
+          <label className="field"><span>문서 버전</span><select value={current.id} disabled={!!draft||!!initialDocument} onChange={event=>setSelected(event.target.value)}>
             {initialDocument&&!saved.some(version=>version.id===initialDocument.version.id)&&<option value={initialDocument.version.id}>{initialDocument.version.title} · 저장 당시 버전</option>}
             {saved.map(v=><option value={v.id} key={v.id}>{v.title}</option>)}
           </select></label>
           <button className="quiet" disabled={!!draft} onClick={onManage}>이력서 비교에서 버전·공통 정보 관리</button>
-          {kind==="resume"&&<p className="studio-hint">이름, 연락처, 경력, 학력과 자격·어학·수상은 저장한 이력서 공통 정보에서 가져옵니다.</p>}
-          {initialDocument&&<p className="studio-hint">이 문서는 저장 당시의 경험과 공통 정보를 사용합니다. 기술 정보가 없던 문서는 연결된 경험의 기술을 가져옵니다.</p>}
+          {kind==="resume"&&<p className="studio-hint">이력서 공통 정보를 사용합니다.</p>}
+          {initialDocument&&<p className="studio-hint">경험과 공통 정보는 문서를 저장한 시점을 기준으로 표시돼요.</p>}
         </div>
         <div className="studio-block"><h2><Layers3 size={17}/> 기본 템플릿</h2>
           <div className="template-list">{templates.map(t=><button type="button" key={t.key} className={template===t.key?"active":""}
@@ -196,17 +199,15 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             <button className="outline" onClick={print} disabled={exportDisabled}><Printer size={16}/> 인쇄</button>
             <button className="primary" onClick={savePdf} disabled={exportDisabled||pdfBusy}><Download size={16}/> {pdfBusy?"PDF 만드는 중…":"PDF 저장"}</button>
           </div>
-          <p>인쇄는 전용 탭에서 열고, PDF는 파일로 저장합니다.</p>
+          {ready&&loaded&&!count&&<p className="studio-hint">문서 버전에 경험을 포함하면 인쇄하거나 PDF로 저장할 수 있어요.</p>}
         </div>
       </aside>
       <div className="studio-work">
         {error&&<p className="alert" role="alert">{error}</p>}
         {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
-        {notice&&<p className="output-notice" role="status"><Check size={16}/> {notice}</p>}
-        {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본이 바뀌었거나 확인이 필요합니다. 문서 편집에서 가져온 내용과 비교할 수 있어요.</p>}
+        {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본을 문서 편집에서 확인해 주세요.</p>}
         {draft&&!reviewed&&<form className="panel output-editor" ref={editorRef} onSubmit={review}>
           <h2>문서 정보와 출력 순서</h2>
-          <p>이 문서의 정보와 출력 순서를 편집합니다.</p>
           <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
           <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>

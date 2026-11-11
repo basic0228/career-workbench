@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {Sparkles} from "lucide-react";
 import {evidenceDraftFields,evidenceDraftResult,intakeAccept,intakeBytes,intakeExtension,intakeFileCount} from "../data/experience-intake";
@@ -33,6 +35,7 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review,second
   setDraft:(change:(current:Experience|null)=>Experience|null)=>void;review:boolean;secondaryActions?:ReactNode}){
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  const notify=useNotify();
   const [changes,setChanges]=useState<Change[]>([]);
   const [selected,setSelected]=useState<Field[]>([]);
   const request=useRef<AbortController|null>(null);
@@ -110,7 +113,7 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review,second
       setSelected(proposed.filter(change=>!change.before.trim()||change.key==="improve"||change.key==="location").map(change=>change.key));
       setMessage([message,clipped.length?"일부만 분석한 파일: "+clipped.join(", "):"",proposed.length?"":"추가할 제안이 없어요."].filter(Boolean).join(" "));
     }catch(error){
-      if(!signal.aborted)setMessage(error instanceof Error?error.message:"AI 요청을 완료하지 못했어요.");
+      if(!signal.aborted)notify(error instanceof Error?error.message:"AI 요청을 완료하지 못했어요.","error");
     }finally{
       if(request.current===controller){request.current=null;if(!signal.aborted)setBusy(false);}
     }
@@ -119,7 +122,7 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review,second
   function apply(){
     const picked=changes.filter(change=>selected.includes(change.key));
     if(picked.some(change=>draft[change.key]!==change.before)){
-      setMessage("제안 받은 뒤 입력 내용이 바뀌었어요. 다시 요청해 주세요.");
+      notify("입력 내용이 바뀌었어요. 다시 제안을 받아 주세요.","info");
       return;
     }
     setDraft(current=>{
@@ -127,7 +130,8 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review,second
       return {...current,...Object.fromEntries(picked.map(change=>[change.key,change.value]))};
     });
     setChanges([]);setSelected([]);
-    setMessage("선택한 제안을 입력창에 반영했어요. 저장 전 미리보기에서 확인해 주세요.");
+    setMessage("");
+    notify("선택한 제안을 입력칸에 반영했어요.");
   }
 
   return <div className="evidence-ai">

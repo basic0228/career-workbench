@@ -1,5 +1,7 @@
 "use client";
 
+import {useNotify} from "./notifications";
+
 import {useEffect,useRef,useState} from "react";
 import {Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
 import DocumentStudio from "./document-studio";
@@ -13,7 +15,7 @@ export default function DocumentManager({items,ready,versionsReady,saved,onManag
   const [documents,setDocuments]=useState<SavedDocument[]>([]);
   const [loaded,setLoaded]=useState(false);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const notify=useNotify();
   const [attempt,setAttempt]=useState(0);
   const [active,setActive]=useState<SavedDocument|null>(null);
   const [startEditing,setStartEditing]=useState(false);
@@ -38,17 +40,17 @@ export default function DocumentManager({items,ready,versionsReady,saved,onManag
   },[attempt]);
 
   function open(item:SavedDocument|null,edit=false){
-    setActive(item);setStartEditing(edit);setSession(value=>value+1);setNotice("");
+    setActive(item);setStartEditing(edit);setSession(value=>value+1);
   }
   function accept(item:SavedDocument){
     setDocuments(previous=>[item,...previous.filter(doc=>doc.id!==item.id)]);
     setActive(item);setStartEditing(false);setSession(value=>value+1);
-    setNotice("문서를 저장했습니다.");
+    notify("문서를 저장했습니다.");
   }
   const sorted=[...documents].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
   return <>
     <div className="section-head studio-top"><div><div className="eyebrow">DOCUMENT STUDIO</div><h1>문서 만들기</h1>
-      <p>문서별로 경험과 자기소개서를 구성하고, 이름을 붙여 저장하세요.</p></div>
+      <p>경험과 자기소개서를 묶어 이력서나 경력기술서를 만드세요.</p></div>
       <button type="button" className="primary" disabled={editing||!loaded||!versionsReady||!saved.length} onClick={()=>open(null,true)}><Plus size={16}/> 새 문서</button>
     </div>
     <section className="panel saved-document-panel">
@@ -56,9 +58,8 @@ export default function DocumentManager({items,ready,versionsReady,saved,onManag
         <button type="button" className="quiet" disabled={editing} onClick={()=>{setLoaded(false);setError("");setAttempt(value=>value+1);}}>목록 새로고침</button>
       </div>
       {error&&<p className="alert" role="alert">{error}</p>}
-      {notice&&<p className="output-notice" role="status">{notice}</p>}
       {!loaded&&!error&&<p className="studio-hint">문서 목록을 불러오는 중입니다.</p>}
-      {loaded&&!documents.length&&<p className="studio-hint">첫 문서를 편집한 뒤 미리보기에서 저장하세요. 같은 이력서 버전으로 여러 문서를 만들 수 있습니다.</p>}
+      {loaded&&!documents.length&&<p className="studio-hint">저장한 문서가 없어요. 새 문서를 만들어 보세요.</p>}
       <div className="saved-document-list">{sorted.map(item=><article className={active?.id===item.id?"active":""} key={item.id}>
         <button type="button" className="saved-document-open" disabled={editing} onClick={()=>open(item)}>
           <strong>{item.title}</strong><small>{documentKinds[item.output.kind]} · {item.version.title} · {new Date(item.updatedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</small>
@@ -79,7 +80,7 @@ export default function DocumentManager({items,ready,versionsReady,saved,onManag
     {deleting&&<DeleteDocument item={deleting} onClose={()=>setDeleting(null)} onDelete={id=>{
       setDocuments(previous=>previous.filter(item=>item.id!==id));
       if(active?.id===id)open(null);
-      setDeleting(null);setNotice("문서를 삭제했습니다.");
+      setDeleting(null);notify("문서를 삭제했습니다.");
     }}/>}
   </>;
 }

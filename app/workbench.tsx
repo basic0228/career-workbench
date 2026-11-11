@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, Info, ClipboardList, Columns3, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
 import VersionEditor from "./version-editor";
 import ResumeProfileCard from "./resume-profile";
@@ -58,7 +59,7 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [ready,setReady] = useState(false);
   const [loadError,setLoadError] = useState("");
   const [error,setError] = useState("");
-  const [notice,setNotice] = useState("");
+  const notify=useNotify();
   const [mode,setMode] = useState<"draft"|"original">("draft");
   const [question,setQuestion] = useState("");
   const [side,setSide] = useState(false);
@@ -103,13 +104,13 @@ export default function Workbench({initial,account,legacyLinks}: {
   function acceptVersionDeletion(id:string) {
     setSavedVersions(previous=>previous.filter(version=>version.id!==id));
     setDeleteVersion(null);
-    setNotice("이력서 버전을 삭제했습니다.");
+    notify("이력서 버전을 삭제했습니다.");
   }
   function acceptVersion(version:DocumentVersion) {
     setSavedVersions(previous=>previous.some(v=>v.id===version.id)?previous.map(v=>v.id===version.id?version:v):[...previous,version]);
     setVersionEditor(null);
     setMode("draft");
-    setNotice("이력서 버전을 저장했습니다.");
+    notify("이력서 버전을 저장했습니다.");
   }
 
   useEffect(()=>{
@@ -121,7 +122,6 @@ export default function Workbench({initial,account,legacyLinks}: {
       .catch(()=>{if(active)setLoadError("저장된 기록을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");});
     return ()=>{active=false;};
   },[initial]);
-  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(""),2600);return ()=>clearTimeout(id);},[notice]);
   const allGroups=[...new Set(items.map(i=>i.group))];
   const item=items.find(i=>i.id===selected);
   const collection=groupSettings?.groups.find(entry=>entry.id===collectionId);
@@ -135,13 +135,13 @@ export default function Workbench({initial,account,legacyLinks}: {
   }
   function acceptProjectGroups(value:ProjectGroups) {
     if(collectionId&&!value.groups.some(entry=>entry.id===collectionId))go("list");
-    setGroupSettings(value);setGroupEditor(false);setNotice("프로젝트 그룹 설정을 저장했습니다.");
+    setGroupSettings(value);setGroupEditor(false);notify("프로젝트 그룹 설정을 저장했습니다.");
   }
   function detail(id:string, tab="story") {setSelected(id);setDetailTab(tab);window.scrollTo(0,0);}
   function edit(value:Experience) {setDraft(structuredClone(value));setIntakeDraft(null);setPreview(false);setError("");}
   async function copy(value:string) {
-    try {await navigator.clipboard.writeText(value);setNotice("문장을 복사했습니다.");}
-    catch {setNotice("복사할 문장을 선택해 직접 복사해 주세요.");}
+    try {await navigator.clipboard.writeText(value);notify("문장을 복사했습니다.");}
+    catch {notify("자동 복사에 실패했어요. 문장을 선택해 직접 복사해 주세요.","error");}
   }
   function reviewDraft(event:FormEvent) {
     event.preventDefault();
@@ -174,7 +174,7 @@ export default function Workbench({initial,account,legacyLinks}: {
       const value=experience.parse(response);
       setItems(prev=>prev.some(i=>i.id===value.id)?prev.map(i=>i.id===value.id?value:i):[value,...prev]);
       if(intakeDraft){intakeDraft.onSaved();setIntakeDraft(null);go("list");}
-      setDraft(null);setNotice("경험을 저장했습니다.");detail(value.id);
+      setDraft(null);notify("경험을 저장했습니다.");detail(value.id);
     } catch (err) {setError(err instanceof Error?err.message:"저장하지 못했습니다.");}
     finally {setBusy(false);}
   }
@@ -259,7 +259,7 @@ export default function Workbench({initial,account,legacyLinks}: {
         </>}
         {track==="essays"&&<EssayGuide/>}
         <section className="panel table-panel" id="experience-list">
-          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"검증 대기 및 보강":"프로젝트 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2><p>{track==="compare"?"문장을 복사하거나 경험을 열어 원문과 근거를 확인할 수 있습니다.":track==="review"?"개별 경험을 열어 근거 위치와 보강할 내용을 확인하세요.":track==="essays"?"경험 상세에서 일화와 활용 상태를 수정할 수 있습니다.":"경험을 열어 행동, 결과, 근거와 재사용 문장을 확인하세요."}</p></div>
+          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"검증 대기 및 보강":"프로젝트 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2></div>
             <div className="filters"><label className="search"><Search size={17}/><input aria-label="경험 검색" value={query} onChange={e=>setQuery(e.target.value)} placeholder="경험 검색"/></label>
               {track==="essays"?<select aria-label="자소서 문항" value={question} onChange={e=>setQuestion(e.target.value)}><option value="">전체 문항</option>{[...new Set([...questions,...items.flatMap(i=>i.essays.map(e=>e.question))])].map(q=><option key={q}>{q}</option>)}</select>:<select aria-label="검증 상태" value={status} onChange={e=>setStatus(e.target.value)}><option value="">모든 상태</option>{states.map(s=><option key={s}>{s}</option>)}</select>}
             </div></div>
@@ -282,7 +282,9 @@ export default function Workbench({initial,account,legacyLinks}: {
           : track==="essays" ? <table><thead><tr><th>문항</th><th>연결 경험</th><th>활용 여부</th><th>일화</th></tr></thead><tbody>{displayed.flatMap(i=>i.essays.filter(e=>!question||e.question===question).map((e,index)=><tr key={i.id+index}><td>{e.question}</td><td><button className="title-button" onClick={()=>detail(i.id,"essay")}>{i.title}</button><small>{i.group}</small></td><td><Badge value={e.usage}/></td><td><button className="quiet" onClick={()=>detail(i.id,"essay")}>일화 보기 <ChevronRight size={15}/></button></td></tr>))}</tbody></table>
           : <table><thead><tr><th>경험</th><th>프로젝트</th><th>검증 상태</th><th>{track==="review"?"보강할 내용":"마지막 수정"}</th><th aria-label="상세"/></tr></thead>
             <tbody>{displayed.map(i=><tr key={i.id}><td><button className="title-button" onClick={()=>detail(i.id)}>{i.title}</button><small>{i.skills||i.period}</small></td><td><span className="project-cell"><span className={`dot tone${allGroups.indexOf(i.group)%5}`}/>{i.group}</span></td><td><Badge value={i.status}/></td><td className={track==="review"?"review-note":"date-cell"}>{track==="review"?i.improve||"진행 상태 확인":i.updated}</td><td><button className="icon" aria-label={i.title+" 상세"} onClick={()=>detail(i.id)}><ChevronRight size={17}/></button></td></tr>)}</tbody></table>}
-          {(!displayed.length||(track==="essays"&&!displayed.some(i=>i.essays.some(e=>!question||e.question===question))))&&<Empty>조건에 맞는 기록이 없습니다.</Empty>}
+          {(!displayed.length||(track==="essays"&&!displayed.some(i=>i.essays.some(e=>!question||e.question===question))))&&<Empty>{query.trim()||status||question?<><p>조건에 맞는 기록이 없어요.</p>
+            <button className="quiet" type="button" onClick={()=>{setQuery("");setStatus("");setQuestion("");}}>검색·필터 초기화</button>
+          </>:track==="review"?"검증하거나 보강할 경험이 없어요.":track==="essays"?"등록한 자소서 일화가 없어요.":"표시할 경험이 없어요."}</Empty>}
           </div>
         </section>
       </>}
@@ -294,7 +296,6 @@ export default function Workbench({initial,account,legacyLinks}: {
     {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
       onClose={()=>setGroupEditor(false)} onSave={acceptProjectGroups}/>}
-    {notice&&<div className="toast" role="status"><Check size={17}/>{notice}</div>}
   </div>;
 }
 
@@ -375,10 +376,8 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
   const reviewRequest=useRef<AbortController|null>(null);
   const [geminiAvailable,setGeminiAvailable]=useState(false);
   const [checking,setChecking]=useState(false);
-  const [checkMessage,setCheckMessage]=useState("");
+  const notify=useNotify();
   const [techQuery,setTechQuery]=useState("");
-  const [resumeMessage,setResumeMessage]=useState("");
-  const [essayMessage,setEssayMessage]=useState("");
   const hasDraftSource=!!(draft.action.trim()||draft.result.trim());
   const resumeHasRoom=!draft.resume.trim()||legacyVersions.some(version=>!draft.variants[version.key].draft.trim());
   const essayHasRoom=!draft.essays.length||draft.essays.some(entry=>!entry.text.trim());
@@ -407,12 +406,12 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
     if(reviewRequest.current)return;
     const snapshot=reviewSnapshot(draft);
     if(!hasReviewContent(snapshot)){
-      setCheckMessage("검토할 경험을 먼저 입력해 주세요.");
+      notify("검토할 경험을 먼저 입력해 주세요.","info");
       return;
     }
     const request=new AbortController();
     reviewRequest.current=request;
-    setChecking(true);setCheckMessage("");
+    setChecking(true);
     try{
       let suggestion=reviewChecklist(snapshot);
       if(useGemini){
@@ -426,17 +425,18 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
       if(request.signal.aborted)return;
       const current=latestDraft.current;
       if(JSON.stringify(reviewSnapshot(current))!==JSON.stringify(snapshot)){
-        setCheckMessage("검토 중 경험 내용이 바뀌었어요. 다시 검토해 주세요.");
+        notify("경험 내용이 바뀌었어요. 다시 검토해 주세요.","info");
         return;
       }
       const existing=current.improve.trim();
       const additions=suggestion.split("\n").filter(line=>line.trim()&&!existing.split("\n").includes(line));
       const combined=[existing,additions.join("\n")].filter(Boolean).join("\n");
-      if(combined.length>12000){setCheckMessage("보강 메모가 길어요. 내용을 줄인 뒤 다시 검토해 주세요.");return;}
+      if(combined.length>12000){notify("보강 메모를 줄인 뒤 다시 검토해 주세요.","error");return;}
+      if(!additions.length){notify("새로 추가할 보강 항목이 없어요.","info");return;}
       setDraft(previous=>previous?{...previous,improve:combined}:previous);
-      setCheckMessage((useGemini?"Gemini":"기본")+" 검토 제안을 입력창에 추가했어요. 저장하려면 기존 저장 절차를 진행하세요.");
+      notify("보강 제안을 입력칸에 추가했어요.");
     } catch(err){
-      if(!request.signal.aborted)setCheckMessage(err instanceof Error?err.message:"검토를 완료하지 못했습니다.");
+      if(!request.signal.aborted)notify(err instanceof Error?err.message:"검토를 완료하지 못했어요.","error");
     } finally {
       if(reviewRequest.current===request){reviewRequest.current=null;setChecking(false);}
     }
@@ -455,24 +455,24 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
       if(text){next[version.key].draft=text.slice(0,12000);added++;}
     }
     if(!draft.resume.trim()||added)setDraft({...draft,resume:draft.resume.trim()?draft.resume:base.slice(0,12000),variants:next});
-    setResumeMessage("빈 이력서 초안을 채웠어요.");
+    notify("빈 이력서 초안을 채웠어요.");
   }
   function fillEssay() {
     const text=essayDraft(draft);
     if(!text)return;
     if(!draft.essays.length){
       set("essays",[{question:"직무 역량",usage:"후보",text:text.slice(0,12000)}]);
-      setEssayMessage("직무 역량 문항에 일화 초안을 추가했어요.");
+      notify("직무 역량 문항에 일화 초안을 추가했어요.");
     }else if(draft.essays.some(entry=>!entry.text.trim())){
       set("essays",draft.essays.map(entry=>entry.text.trim()?entry:{...entry,text:text.slice(0,12000)}));
-      setEssayMessage("빈 일화 초안을 채웠어요.");
+      notify("빈 일화 초안을 채웠어요.");
     }
   }
   const text=(key:"title"|"group"|"project"|"period"|"skills"|"background"|"requirements"|"problem"|"action"|"result"|"resume",label:string,multi=false,required=false)=>
     <label className="field" key={key}><span>{label}{required&&" *"}</span>{multi?<textarea id={"experience-"+key} rows={3} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>:
       <input id={"experience-"+key} required={required} maxLength={300} list={key==="group"?"project-groups":undefined} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>}</label>;
   return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <div className="editor-head"><div><div className="eyebrow">{preview?"STEP 02 / REVIEW":"STEP 01 / EDIT"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2><p>{preview?"아래 내용을 확인한 뒤 작업실에 저장하세요.":"프로젝트와 근거, 문장, 문항을 함께 기록하세요."}</p></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
+    <div className="editor-head"><div><div className="eyebrow">{preview?"STEP 02 / REVIEW":"STEP 01 / EDIT"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
     {preview?<div className="editor-body">
       <div className="preview-intro"><h3>{draft.title}</h3><p>{draft.group} · {draft.project} · {draft.period||"기간 확인 필요"}</p><p>{draft.skills} {draft.tech.join(" · ")}</p><Badge value={draft.status}/></div>
       <dl className="preview-list">{[...storyFields,["location","근거 위치"],["resume","이력서 기본 문장"],["improve","보강할 내용"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{String(draft[key as keyof Experience]||"—")}</dd></div>)}
@@ -561,7 +561,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
             {geminiAvailable&&<button className="quiet" type="button" disabled={checking||!canReview}
               aria-describedby={canReview?"gemini-review-note":"ai-review-prerequisite"} onClick={()=>suggestReview(true)}>Gemini 검토</button>}
           </>}/>
-          {(checking||checkMessage)&&<small className="evidence-review-status" role="status">{checking?"검토 중…":checkMessage}</small>}
+          {checking&&<small className="evidence-review-status" role="status">검토 중…</small>}
         </div>
 
       </section>
@@ -578,7 +578,6 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
         {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
           message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
           target={resumeHasRoom?"experience-action":undefined} label="행동 입력"/>}
-        {resumeMessage&&<p className="editor-draft-note" role="status">{resumeMessage}</p>}
         {text("resume","기본 문장",true)}
         {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
         return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
@@ -597,7 +596,6 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
           message={!essayHasRoom?"채울 빈 일화가 없어요. 문항을 추가하면 다시 채울 수 있어요.":draftInputHint}
           target={essayHasRoom?"experience-action":draft.essays.length<20?"experience-add-question":undefined}
           label={essayHasRoom?"행동 입력":"문항 추가로 이동"}/>}
-        {essayMessage&&<p className="editor-draft-note" role="status">{essayMessage}</p>}
         <EssayGuide/><datalist id="essay-questions">{questions.map(q=><option key={q} value={q}/>)}</datalist>
         {draft.essays.map((e,i)=>{const update=(value:Partial<typeof e>)=>set("essays",draft.essays.map((q,j)=>j===i?{...q,...value}:q));
         return <div className="essay-editor" key={i}><div className="form-grid removable"><label className="field"><span>문항</span><input required list="essay-questions" placeholder="예: 기술적 문제 해결" value={e.question} onChange={ev=>update({question:ev.target.value})}/></label><label className="field"><span>활용 여부</span><select value={e.usage} onChange={ev=>update({usage:ev.target.value as typeof e.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><button type="button" className="icon" aria-label="문항 제거" onClick={()=>set("essays",draft.essays.filter((_,j)=>j!==i))}><X size={17}/></button></div><label className="field"><span>일화</span><textarea rows={4} placeholder="예: 어떤 문제가 있었고, 내가 무엇을 바꿨으며, 어떤 결과를 확인했나요?" value={e.text} onChange={ev=>update({text:ev.target.value})}/></label></div>;})}

@@ -190,7 +190,15 @@ textarea{resize:vertical;line-height:1.55}
 .preview-list>div{border-bottom:1px solid var(--line);padding:8px 0}
 .preview-list dt{font-weight:760}.preview-list dd{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .alert{background:#fff1e7;border:1px solid #f1d3b8;color:#854925;padding:9px 12px;border-radius:8px;margin-bottom:12px}
-.toast{position:fixed;bottom:22px;right:22px;z-index:20;background:#292342;color:#fff;border-radius:9px;padding:11px 15px;display:flex;align-items:center;gap:7px;box-shadow:0 8px 25px #241b4140}
+.toast-viewport{position:fixed;z-index:1000;inset:auto max(14px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) auto;max-width:min(410px,calc(100% - 28px));pointer-events:none}
+dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
+.toast{background:#292342;color:#fff;border-radius:10px;padding:11px 14px;display:flex;align-items:flex-start;gap:9px;box-shadow:0 8px 25px #241b4140;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:keep-all}
+.toast svg{margin-top:1px;color:#d8cffd}
+.toast-success svg{color:#a6ebc5}
+.toast-error{background:#502733}
+.toast-error svg{color:#ffc3cc}
+@media(max-width:460px){.toast-viewport{right:14px;left:14px;max-width:none}.toast{width:fit-content;margin-left:auto}}
+@media print{.toast-viewport{display:none!important}}
 @media(max-width:1060px){.sidebar{width:207px}.main{margin-left:207px}.top,.page{padding-left:22px;padding-right:22px}.hero-art{right:-12px}.version-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.sidebar{transform:translateX(-100%);width:230px;transition:transform .2s}.sidebar.open{transform:translateX(0)}.main{margin-left:0}.mobile-menu{display:inline-flex}.side-screen{display:block;position:fixed;inset:0;background:#15112977;border:0;z-index:4}.top{height:54px}.top,.page{padding-left:14px;padding-right:14px}.page{padding-top:16px}.hero{padding:23px 17px;min-height:204px}.hero-art{opacity:.38;right:-46px}.metrics{gap:6px;margin:12px 0 16px}.metrics button{padding:9px 7px;gap:5px}.metric-icon{width:29px;height:29px;flex-basis:29px}.metric-icon svg{width:15px}.metric-arrow{display:none}.metrics small{font-size:10px}.metrics strong{font-size:19px}.table-bar{align-items:start;flex-direction:column;padding:13px}.section-head,.detail-head{align-items:flex-start}.detail-grid{grid-template-columns:1fr}.panel:not(.table-panel){padding:15px}}
 @media(max-width:460px){.version-grid:not(.four){grid-template-columns:1fr}.section-head,.detail-head{flex-wrap:wrap}.hero p{max-width:245px}.form-grid{grid-template-columns:1fr}.form-grid.removable{grid-template-columns:minmax(0,1fr) auto}.form-grid.removable .field:first-child{grid-column:1/-1}.editor-body{padding:12px 14px 0}.editor-actions{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.editor-head{padding:15px}}
@@ -261,12 +269,10 @@ textarea{resize:vertical;line-height:1.55}
 .draft-fill-info:hover,.draft-fill-info[aria-expanded="true"]{background:transparent;color:#392b9c}
 .draft-fill-popover{position:absolute;inset:100% 0 auto auto;z-index:2;width:min(100%,390px);padding:11px 13px;background:#fff;border:1px solid #dfd8f7;border-radius:9px;box-shadow:0 7px 20px #2e215b20;font-size:12px;word-break:keep-all;overflow-wrap:anywhere}
 .draft-fill-popover p+p{margin-top:6px}
-.editor-draft-note{font-size:12px;color:var(--muted);margin-top:8px}
 
 .profile-employment-text{min-width:0;overflow-wrap:anywhere}
 .profile-employment-actions{display:flex;align-items:center;gap:5px;margin-left:auto;flex-shrink:0}
 .profile-settings{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
-.profile-saved{font-size:12px;color:#23654c;margin:-3px 0 10px}
 .profile-section{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .profile-section-head,.profile-record-head{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:8px}
 .editor .profile-section-head h3{margin:0}
@@ -319,3 +325,5 @@ textarea{resize:vertical;line-height:1.55}
 .draft-prerequisite button{min-height:30px;padding:2px 4px}
 .experience-output>.draft-prerequisite{margin-bottom:5px}
 @media(max-width:460px){.editor-draft-heading{align-items:flex-start;gap:4px}.editor-draft-tools{margin-left:0}}
+
+.empty .quiet{display:inline-flex;margin-top:6px}
