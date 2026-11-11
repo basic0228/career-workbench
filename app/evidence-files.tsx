@@ -19,8 +19,8 @@ export async function uploadEvidenceFile(file:File,signal?:AbortSignal){
   return result;
 }
 
-export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
-  linked:string[];onAttach:(file:{label:string;url:string})=>boolean;onAddLink:()=>void;full:boolean;
+export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFiles}:{
+  linked:string[];onAttach:(file:{label:string;url:string})=>boolean;onAddLink?:()=>void;full:boolean;onSelectFiles?:(files:File[])=>void;
 }) {
   const input=useRef<HTMLInputElement>(null);
   const task=useRef<AbortController|null>(null);
@@ -78,11 +78,14 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
 
   return <div className="evidence-files">
     <div className="evidence-file-actions">
-      <input ref={input} hidden type="file" accept={evidenceAccept} aria-label="근거 파일 선택" onChange={event=>{
-        const file=event.target.files?.[0];event.target.value="";if(file)void upload(file);
+      <input ref={input} hidden type="file" multiple={!!onSelectFiles} accept={evidenceAccept} aria-label="근거 파일 선택" onChange={event=>{
+        const selected=Array.from(event.target.files??[]);
+        event.target.value="";
+        if(onSelectFiles)onSelectFiles(selected);
+        else if(selected[0])void upload(selected[0]);
       }}/>
-      <button className="outline" type="button" disabled={full} onClick={onAddLink}><Plus size={15}/> 링크 추가</button>
-      <button className="outline" type="button" disabled={!!busy||full} title="PDF·문서·이미지·텍스트 · 파일당 15MB" onClick={()=>input.current?.click()}><FileUp size={16}/> 파일 업로드</button>
+      {onAddLink&&<button className="outline" type="button" disabled={full} onClick={onAddLink}><Plus size={15}/> 링크 추가</button>}
+      <button className="outline" type="button" disabled={!!busy||full} title="PDF·문서·이미지·텍스트 · 파일당 15MB" onClick={()=>input.current?.click()}><FileUp size={16}/> {onSelectFiles?"파일 선택":"파일 업로드"}</button>
       <button className="quiet" type="button" aria-expanded={expanded} disabled={!!busy} onClick={()=>{
         setExpanded(!expanded);if(!expanded)void list();
       }}><FolderOpen size={16}/> 올린 파일 선택</button>

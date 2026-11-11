@@ -9,6 +9,7 @@ import ResumeProfileCard from "./resume-profile";
 import ProjectGroupEditor from "./project-group-editor";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
 import DraftPrerequisite, {focusDraftInput} from "./draft-prerequisite";
+import ExperienceAttachmentsStep from "./experience-attachments-step";
 import EvidenceDraft from "./evidence-draft";
 import ExperienceIntake from "./experience-intake";
 import EssayGuide from "./essay-guide";
@@ -52,8 +53,9 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [selected,setSelected] = useState("");
   const [detailTab,setDetailTab] = useState("story");
   const [draft,setDraft] = useState<Experience|null>(null);
-  const [intakeDraft,setIntakeDraft]=useState<{files:File[];onSaved:()=>void}|null>(null);
-  const uploadedIntakeFiles=useRef(new WeakMap<File,Experience["refs"][number]>());
+  const [attachmentStep,setAttachmentStep]=useState<string|null>(null);
+  const [attachmentDraft,setAttachmentDraft]=useState<{files:File[];onSaved?:()=>void;showAtTop?:boolean}|null>(null);
+  const uploadedDraftFiles=useRef(new WeakMap<File,Experience["refs"][number]>());
   const [preview,setPreview] = useState(false);
   const [busy,setBusy] = useState(false);
   const [ready,setReady] = useState(false);
@@ -138,13 +140,16 @@ export default function Workbench({initial,account,legacyLinks}: {
     setGroupSettings(value);setGroupEditor(false);notify("프로젝트 그룹 설정을 저장했습니다.");
   }
   function detail(id:string, tab="story") {setSelected(id);setDetailTab(tab);window.scrollTo(0,0);}
-  function edit(value:Experience) {setDraft(structuredClone(value));setIntakeDraft(null);setPreview(false);setError("");}
+  function edit(value:Experience) {setDraft(structuredClone(value));setAttachmentDraft(null);setPreview(false);setError("");}
   async function copy(value:string) {
     try {await navigator.clipboard.writeText(value);notify("문장을 복사했습니다.");}
     catch {notify("자동 복사에 실패했어요. 문장을 선택해 직접 복사해 주세요.","error");}
   }
   function reviewDraft(event:FormEvent) {
     event.preventDefault();
+    if(draft&&draft.refs.length+(attachmentDraft?.files.length??0)>20){
+      setError("근거 링크와 파일을 합쳐 20개까지 연결할 수 있어요.");return;
+    }
     const parsed=experience.safeParse(draft);
     if(!parsed.success){setError("필수 입력값, 글자 수와 근거 링크 형식을 확인해 주세요.");return;}
     setDraft(parsed.data);setError("");setPreview(true);
@@ -154,17 +159,17 @@ export default function Workbench({initial,account,legacyLinks}: {
     setBusy(true);setError("");
     try {
       const refs=[...draft.refs];
-      const pending=intakeDraft?.files.filter(file=>{
-        const cached=uploadedIntakeFiles.current.get(file);
+      const pending=attachmentDraft?.files.filter(file=>{
+        const cached=uploadedDraftFiles.current.get(file);
         return !cached||!refs.some(ref=>ref.url===cached.url);
       })??[];
       if(refs.length+pending.length>20)throw Error("근거 링크와 파일을 합쳐 20개까지 연결할 수 있어요. 편집으로 돌아가 근거를 정리해 주세요.");
       for(const file of pending){
-        let ref=uploadedIntakeFiles.current.get(file);
+        let ref=uploadedDraftFiles.current.get(file);
         if(!ref){
           const uploaded=await uploadEvidenceFile(file);
           ref={label:uploaded.name,url:fileUrl(uploaded.id)};
-          uploadedIntakeFiles.current.set(file,ref);
+          uploadedDraftFiles.current.set(file,ref);
         }
         refs.push(ref);
       }
@@ -173,7 +178,8 @@ export default function Workbench({initial,account,legacyLinks}: {
       if(!res.ok) throw Error((response as {error?:string}).error||"저장하지 못했습니다.");
       const value=experience.parse(response);
       setItems(prev=>prev.some(i=>i.id===value.id)?prev.map(i=>i.id===value.id?value:i):[value,...prev]);
-      if(intakeDraft){intakeDraft.onSaved();setIntakeDraft(null);go("list");}
+      if(attachmentDraft?.onSaved){attachmentDraft.onSaved();go("list");}
+      setAttachmentDraft(null);
       setDraft(null);notify("경험을 저장했습니다.");detail(value.id);
     } catch (err) {setError(err instanceof Error?err.message:"저장하지 못했습니다.");}
     finally {setBusy(false);}
@@ -206,7 +212,7 @@ export default function Workbench({initial,account,legacyLinks}: {
       {loadError&&<p className="alert" role="alert">{loadError}</p>}
       {versionsError&&(track==="compare"||track==="documents")&&<p className="alert" role="alert">{versionsError}</p>}
       {legacyLinks&&<div hidden={track!=="intake"}><ExperienceIntake items={items} ready={ready} active={track==="intake"} onApply={(value,files,onSaved)=>{
-        edit(value);setIntakeDraft({files,onSaved});
+        edit(value);setAttachmentDraft({files,onSaved});
       }}/></div>}
       {track==="intake"?null:track==="documents"?<DocumentManager items={items} ready={ready} versionsReady={versionsReady} saved={savedVersions} onManage={()=>go("compare")}/>:item ? <>
         <button className="quiet back" onClick={()=>setSelected("")}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
@@ -227,7 +233,7 @@ export default function Workbench({initial,account,legacyLinks}: {
         })}</div></>}
         {detailTab==="essay"&&<div className="stack">{item.essays.length?item.essays.map((e,i)=><section className="panel" key={i}><div className="section-line"><h2>{e.question}</h2><Badge value={e.usage}/></div><p className="pre">{e.text||"일화 미작성"}</p>{e.text&&<button className="outline" onClick={()=>copy(e.text)}><Copy size={15}/> 일화 복사</button>}</section>):<Empty>연결된 자소서 문항이 없습니다. 경험 수정에서 문항과 일화를 추가할 수 있습니다.</Empty>}</div>}
       </> : <>
-        {track==="list"&&!group&&!collection?<section className="hero"><div className="hero-inner"><div className="eyebrow"><span/> CAREER WORKSPACE</div><h1>경력 작업실</h1><p>프로젝트 근거부터 직무별 이력서와 자기소개서까지.</p><div className="hero-actions"><button className="primary" onClick={()=>go("compare")}>이력서 비교하기 <ArrowRight size={16}/></button><button className="outline" disabled={!ready} onClick={()=>edit(newExperience())}><Plus size={16}/> 경험 추가</button></div></div><HeroArt/></section>:<div className="section-head"><div><div className="eyebrow">{track==="list"?"PROJECT ARCHIVE":track==="compare"?"RESUME VERSIONS":track==="essays"?"COVER LETTER":"EVIDENCE REVIEW"}</div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"진행 중인 기능과 근거를 더 확인할 항목을 모았습니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>edit(newExperience(group||(collection?.categories.length===1?collection.categories[0]:"")))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 버전 추가</button>}</div>}
+        {track==="list"&&!group&&!collection?<section className="hero"><div className="hero-inner"><div className="eyebrow"><span/> CAREER WORKSPACE</div><h1>경력 작업실</h1><p>프로젝트 근거부터 직무별 이력서와 자기소개서까지.</p><div className="hero-actions"><button className="primary" onClick={()=>go("compare")}>이력서 비교하기 <ArrowRight size={16}/></button><button className="outline" disabled={!ready} onClick={()=>setAttachmentStep("")}><Plus size={16}/> 경험 추가</button></div></div><HeroArt/></section>:<div className="section-head"><div><div className="eyebrow">{track==="list"?"PROJECT ARCHIVE":track==="compare"?"RESUME VERSIONS":track==="essays"?"COVER LETTER":"EVIDENCE REVIEW"}</div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"진행 중인 기능과 근거를 더 확인할 항목을 모았습니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>setAttachmentStep(group||(collection?.categories.length===1?collection.categories[0]:""))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 버전 추가</button>}</div>}
         {track==="list"&&!group&&!collection&&<div className="metrics">
           <button onClick={()=>document.getElementById("experience-list")?.scrollIntoView({behavior:"smooth"})}><span className="metric-icon violet"><Folder size={20}/></span><span><small>등록 경험</small><strong>{items.length}<em>건</em></strong></span><ArrowDown size={15} className="metric-arrow"/></button>
           <button onClick={()=>go("compare")}><span className="metric-icon cyan"><Columns3 size={20}/></span><span><small>이력서 버전</small><strong>{versionsReady?savedVersions.length:"–"}<em>종</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
@@ -291,7 +297,14 @@ export default function Workbench({initial,account,legacyLinks}: {
       <footer>CAREER WORKBENCH <span>·</span> 개인 경력 아카이브</footer>
       </div>
     </main>
-    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={()=>{if(!busy){setDraft(null);setIntakeDraft(null);}}} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} activeVersions={savedVersions} pendingFiles={intakeDraft?.files}/>}
+    {attachmentStep!==null&&<ExperienceAttachmentsStep onClose={()=>setAttachmentStep(null)} onContinue={(files,refs)=>{
+      const item=newExperience(attachmentStep);
+      setAttachmentStep(null);
+      edit({...item,refs});
+      setAttachmentDraft({files,showAtTop:!!(files.length||refs.length)});
+    }}/>}
+    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={()=>{if(!busy){setDraft(null);setAttachmentDraft(null);}}} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} showEvidenceAtTop={attachmentDraft?.showAtTop}
+      onRemovePending={file=>setAttachmentDraft(previous=>previous?{...previous,files:previous.files.filter(item=>item!==file)}:null)}/>}
     {versionEditor&&<VersionEditor initial={versionEditor} items={items} versions={savedVersions} onClose={()=>setVersionEditor(null)} onSave={acceptVersion}/>}
     {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
@@ -362,10 +375,10 @@ const experienceExamples={
   resume:"예: 외부 API 실패 이력과 재처리 흐름을 구현해 운영자가 요청 상태를 확인할 수 있도록 개발.",
 } satisfies Partial<Record<keyof Experience,string>>;
 
-function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,error,groups,experiences,activeVersions,pendingFiles}:{
+function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,error,groups,experiences,activeVersions,pendingFiles,showEvidenceAtTop,onRemovePending}:{
   draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;onReview:(e:FormEvent)=>void;
   onBack:()=>void;onClose:()=>void;onSave:()=>void;busy:boolean;error:string;groups:string[];experiences:Experience[];activeVersions:DocumentVersion[];
-  pendingFiles?:File[];
+  pendingFiles?:File[];showEvidenceAtTop?:boolean;onRemovePending:(file:File)=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const legacyVersions=versions.flatMap(preset=>{
@@ -381,6 +394,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
   const hasDraftSource=!!(draft.action.trim()||draft.result.trim());
   const resumeHasRoom=!draft.resume.trim()||legacyVersions.some(version=>!draft.variants[version.key].draft.trim());
   const essayHasRoom=!draft.essays.length||draft.essays.some(entry=>!entry.text.trim());
+  const attachmentCount=draft.refs.length+(pendingFiles?.length??0);
   const canReview=hasReviewContent(reviewSnapshot(draft));
   const draftInputHint="행동이나 결과를 하나 이상 입력하면 채울 수 있어요.";
   const usageCounts=new Map<Experience["tech"][number],number>();
@@ -472,7 +486,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
     <label className="field" key={key}><span>{label}{required&&" *"}</span>{multi?<textarea id={"experience-"+key} rows={3} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>:
       <input id={"experience-"+key} required={required} maxLength={300} list={key==="group"?"project-groups":undefined} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>}</label>;
   return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <div className="editor-head"><div><div className="eyebrow">{preview?"STEP 02 / REVIEW":"STEP 01 / EDIT"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
+    <div className="editor-head"><div><div className="eyebrow">{preview?"저장 전 확인":showEvidenceAtTop!==undefined?"경험 추가 · 2 / 2":"경험 편집"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
     {preview?<div className="editor-body">
       <div className="preview-intro"><h3>{draft.title}</h3><p>{draft.group} · {draft.project} · {draft.period||"기간 확인 필요"}</p><p>{draft.skills} {draft.tech.join(" · ")}</p><Badge value={draft.status}/></div>
       <dl className="preview-list">{[...storyFields,["location","근거 위치"],["resume","이력서 기본 문장"],["improve","보강할 내용"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{String(draft[key as keyof Experience]||"—")}</dd></div>)}
@@ -483,6 +497,14 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions"><button className="outline" disabled={busy} onClick={onBack}><ArrowLeft size={16}/> 편집으로</button><button className="primary" disabled={busy} onClick={onSave}><Check size={16}/> {busy?"저장 중":"작업실에 저장"}</button></div>
     </div>:<form className="editor-body" onSubmit={onReview}>
+      {showEvidenceAtTop&&<section className="experience-start-evidence" aria-labelledby="start-evidence-title">
+        <div className="experience-section-head"><h3 id="start-evidence-title"><FileText size={16}/> 첨부한 근거</h3>
+          <button className="quiet" type="button" onClick={()=>focusDraftInput("experience-attachments")}>근거 관리</button>
+        </div>
+        <ul>{[...(pendingFiles??[]).map(file=>file.name),...draft.refs.map(ref=>ref.label)].filter(Boolean).map((name,index)=><li key={index}>{name}</li>)}</ul>
+        <EvidenceDraft key={JSON.stringify([pendingFiles?.map(file=>[file.name,file.size,file.lastModified]),draft.refs])}
+          draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
+      </section>}
       <div className="form-grid">{text("title","경험 제목",false,true)}{text("group","프로젝트 그룹",false,true)}{text("project","사업·프로젝트명",false,true)}{text("period","경험 기간")}{text("skills","핵심 역량")}<label className="field"><span>검증 상태</span><select value={draft.status} onChange={e=>set("status",e.target.value as Experience["status"])}>{states.map(s=><option key={s}>{s}</option>)}</select></label></div>
       <datalist id="project-groups">{groups.map(g=><option key={g} value={g}/>)}</datalist>
       <fieldset className="tech-field">
@@ -499,9 +521,9 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
       <section className="experience-story" aria-labelledby="experience-story-title">
         <div className="experience-section-head">
           <h3 id="experience-story-title">경험 내용</h3>
-          <button className="quiet evidence-shortcut" type="button" onClick={()=>focusDraftInput("experience-attachments")}>
-            <FileText size={14}/> 근거 파일로 시작 <ArrowDown size={13}/>
-          </button>
+          {!showEvidenceAtTop&&<button className="quiet evidence-shortcut" type="button" onClick={()=>focusDraftInput("experience-attachments")}>
+            <FileText size={14}/> 근거 추가 <ArrowDown size={13}/>
+          </button>}
         </div>
         <div className="form-grid experience-story-fields">{storyFields.map(([key,label])=>text(key,label,true))}</div>
       </section>
@@ -519,15 +541,18 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
           </details>
         </div>
         <div className="evidence-attachments">
-          <h4 id="experience-attachments" tabIndex={-1}>근거 자료 <small>{draft.refs.length+(pendingFiles?.length??0)}개</small></h4>
-          <EvidenceFiles linked={draft.refs.map(ref=>ref.url)} full={draft.refs.length>=20}
+          <h4 id="experience-attachments" tabIndex={-1}>근거 자료 <small>{attachmentCount}개</small></h4>
+          <EvidenceFiles linked={draft.refs.map(ref=>ref.url)} full={attachmentCount>=20}
             onAddLink={()=>set("refs",[...draft.refs,{label:"",url:""}])} onAttach={file=>{
               const current=latestDraft.current;
-              if(current.refs.length>=20||current.refs.some(ref=>ref.url===file.url))return false;
-              setDraft(previous=>previous&&previous.refs.length<20&&!previous.refs.some(ref=>ref.url===file.url)?{...previous,refs:[...previous.refs,file]}:previous);
+              if(current.refs.length+(pendingFiles?.length??0)>=20||current.refs.some(ref=>ref.url===file.url))return false;
+              setDraft(previous=>previous&&previous.refs.length+(pendingFiles?.length??0)<20&&!previous.refs.some(ref=>ref.url===file.url)?{...previous,refs:[...previous.refs,file]}:previous);
               return true;
             }}/>
-          <div className="evidence-linked">{draft.refs.map((ref,index)=>{
+          <div className="evidence-linked">{pendingFiles?.map((file,index)=><div className="evidence-linked-file" key={"pending-"+index}>
+            <FileText size={16}/><span>{file.name}</span>
+            <button type="button" className="icon" aria-label={file.name+" 연결 해제"} onClick={()=>onRemovePending(file)}><X size={16}/></button>
+          </div>)}{draft.refs.map((ref,index)=>{
             const uploaded=/^https?:\/\/[^/]+\/api\/evidence-files\/\d{13}-[a-f0-9-]{36}$/.test(ref.url);
             const remove=()=>set("refs",draft.refs.filter((_,j)=>index!==j));
             const update=(value:Partial<typeof ref>)=>set("refs",draft.refs.map((entry,j)=>index===j?{...entry,...value}:entry));
@@ -540,7 +565,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
               <button type="button" className="icon" aria-label={`${index+1}번 링크 제거`} onClick={remove}><X size={16}/></button>
             </div>;
           })}</div>
-          <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
+          {!showEvidenceAtTop&&<EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>}
         </div>
         <div className="field">
           <label htmlFor="evidence-location">근거 위치</label>
