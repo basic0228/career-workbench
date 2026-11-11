@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {ArrowLeft,Check,Plus,Search,X} from "lucide-react";
+import {ArrowLeft,ArrowRight,Check,Search,X} from "lucide-react";
 import {documentSentence,documentVersion,versionWording,type DocumentVersion} from "../data/documents";
 import type {Experience} from "../data/model";
 
@@ -16,7 +16,11 @@ export default function VersionEditor({initial,items,versions,onClose,onSave}:{
   const [fillFrom,setFillFrom]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
-  useEffect(()=>{if(dialog.current)dialog.current.scrollTop=0;},[reviewed]);
+  const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    if(dialog.current)dialog.current.scrollTop=0;
+    heading.current?.focus({preventScroll:true});
+  },[reviewed]);
   const lookup=new Map(items.map(item=>[item.id,item]));
   const selected=draft.experienceIds.flatMap(id=>{const item=lookup.get(id);return item?[item]:[];});
   const selectable=items.filter(item=>[item.project,item.title,item.skills].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
@@ -63,7 +67,7 @@ export default function VersionEditor({initial,items,versions,onClose,onSave}:{
 
   return <dialog ref={dialog} className="editor" aria-labelledby="version-editor-title" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <div className="editor-head"><div><div className="eyebrow">{reviewed?"STEP 02 / REVIEW":"STEP 01 / EDIT"}</div>
-      <h2 id="version-editor-title">{reviewed?"버전 저장 전 미리보기":editing?"이력서 버전 편집":"이력서 버전 추가"}</h2>
+      <h2 ref={heading} id="version-editor-title" tabIndex={-1}>{reviewed?"버전 저장 전 미리보기":editing?"이력서 버전 편집":"이력서 버전 추가"}</h2>
       <p>같은 버전을 이력서 비교표와 문서 출력에서 사용합니다.</p></div>
       <button className="icon" type="button" aria-label="닫기" disabled={busy} onClick={onClose}><X size={22}/></button>
     </div>
@@ -110,7 +114,7 @@ export default function VersionEditor({initial,items,versions,onClose,onSave}:{
       </label>)}{!selectable.length&&<p>검색 결과가 없습니다.</p>}</div>
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions"><button type="button" className="outline" onClick={onClose}>취소</button>
-        <button type="submit" className="primary"><Plus size={16}/> 저장 전 미리보기</button></div>
+        <button type="submit" className="primary">저장 전 미리보기 <ArrowRight size={16} aria-hidden="true"/></button></div>
     </form>}
   </dialog>;
 }

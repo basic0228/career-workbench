@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {ArrowLeft,Check,Plus,Trash2,X} from "lucide-react";
+import {ArrowLeft,ArrowRight,Check,Plus,Trash2,X} from "lucide-react";
 import {projectCategoryLimit,projectGroupLimit,projectGroups,type ProjectGroups} from "../data/project-groups";
 
 export default function ProjectGroupEditor({initial,categories,onClose,onSave}:{
@@ -110,7 +110,7 @@ export default function ProjectGroupEditor({initial,categories,onClose,onSave}:{
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions">
         <button type="button" className="outline" onClick={onClose}>취소</button>
-        <button type="submit" className="primary">저장 전 미리보기</button>
+        <button type="submit" className="primary">저장 전 미리보기 <ArrowRight size={15} aria-hidden="true"/></button>
       </div>
     </form>}
   </dialog>;

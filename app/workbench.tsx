@@ -675,9 +675,9 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       {legacyVersions.map(v=><div key={v.key}><dt>{v.title} · {draft.variants[v.key].usage}</dt><dd>재사용 초안 {draft.variants[v.key].draft||"—"}<br/>실제 사용 문구 {draft.variants[v.key].original||"확인 필요"}</dd></div>)}
       {!omitEssays&&draft.essays.map((e,i)=><div key={i}><dt>{e.question} · {e.usage}</dt><dd>{e.text||"—"}</dd></div>)}</dl>
       {error&&<p className="alert" role="alert">{error}</p>}
-      <div className="editor-actions experience-step-actions">
+      <div className="editor-actions">
         <button className="outline" type="button" disabled={busy} onClick={onBack}><ArrowLeft size={16} aria-hidden="true"/> 편집으로</button>
-        <div className="step-forward">
+        <div className="action-side">
           <button className="primary" type="button" disabled={busy} onClick={onSave}><Check size={16} aria-hidden="true"/> {busy?"저장 중":"작업실에 저장"}</button>
         </div>
       </div>
@@ -775,13 +775,13 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         <button id="experience-add-question" className="outline" type="button" disabled={draft.essays.length>=20} onClick={()=>set("essays",[...draft.essays,{question:"",usage:"후보",text:""}])}><Plus size={16}/> 문항 추가</button>
       </section>}
       {error&&<p className="alert" role="alert">{error}</p>}
-      <div className="editor-actions experience-step-actions">
+      <div className="editor-actions">
         <button className="outline" type="button"
           aria-label={guided&&!evidenceStep?(essayStep?"경험 작성으로 돌아가기":"근거 준비로 돌아가기"):undefined}
           onClick={guided&&!evidenceStep?()=>setStep(step-1):onClose}>
           {guided&&!evidenceStep?<><ArrowLeft size={15} aria-hidden="true"/> 이전</>:"취소"}
         </button>
-        <div className="step-forward">
+        <div className="action-side">
           {guided&&!evidenceStep&&<button className="quiet step-skip" type="button"
             aria-label={draft.essays.length?"자소서 제외하고 저장":undefined}
             onClick={event=>{

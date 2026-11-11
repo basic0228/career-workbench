@@ -184,7 +184,7 @@ textarea{resize:vertical;line-height:1.55}
 .editor details,.essay-editor{border:1px solid var(--line);border-radius:9px;padding:10px;margin:8px 0}
 .editor summary{cursor:pointer;font-weight:730}
 .editor details[open] summary{margin-bottom:10px}
-.editor-actions{justify-content:flex-end;margin:17px -24px 0;padding:12px 24px;background:#fff;border-top:1px solid var(--line);position:sticky;bottom:0;z-index:1}
+.editor-actions{margin:17px -24px 0;padding:12px 24px;background:#fff;border-top:1px solid var(--line);position:sticky;bottom:0;z-index:1}
 .preview-intro{background:#f6f3ff;padding:13px;border-radius:9px}
 .preview-intro h3{margin:0 0 3px}.preview-intro p{margin-bottom:4px}
 .preview-list>div{border-bottom:1px solid var(--line);padding:8px 0}
@@ -334,18 +334,21 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 
 .evidence-linked-file span{flex:1;min-width:0;overflow-wrap:anywhere}
 
-.experience-step-actions{justify-content:space-between;flex-wrap:nowrap;gap:8px}
-.experience-step-actions .step-forward{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-inline-start:auto}
-.experience-step-actions button{white-space:nowrap;min-height:44px}
+.editor-actions,.action-split{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:8px}
+.action-side{display:flex;align-items:center;gap:6px;min-width:0}
+.action-split .action-side:last-child,.editor-actions .action-side:last-child{justify-content:flex-end;margin-inline-start:auto}
+.editor-actions button,.action-split button{white-space:nowrap;min-height:44px}
+.editor-head h2[tabindex="-1"]:focus{outline:none}
 @media(max-width:460px){
-  .experience-step-actions{gap:6px;padding-block:8px}
-  .experience-step-actions .step-forward{gap:4px}
-  .experience-step-actions button{font-size:13px;gap:4px;padding-inline:8px}
-  .experience-step-actions .step-skip{padding-inline:5px}
+  .editor-actions,.action-split{gap:6px}
+  .editor-actions{padding-block:8px}
+  .action-side{gap:4px}
+  .editor-actions button,.action-split button{font-size:13px;gap:4px;padding-inline:8px}
+  .editor-actions .step-skip{padding-inline:5px}
 }
 @media(max-width:340px){
-  .experience-step-actions button{font-size:12px;padding-inline:6px}
-  .experience-step-actions .primary svg{width:13px}
+  .editor-actions button,.action-split button{font-size:12px;padding-inline:6px}
+  .editor-actions .primary svg,.action-split .primary svg{width:13px}
 }
 
 .experience-recovery{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;margin-bottom:12px;border:1px solid #ded7fc;border-radius:9px;background:#faf8ff;color:var(--muted)}

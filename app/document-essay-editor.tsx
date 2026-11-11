@@ -119,10 +119,12 @@ function EssayPicker({items,includedIds,answers,onClose,onImport}:{
         <strong>{question}</strong><small>{group.map(choice=>choice.item.title).join(" · ")}</small>
         <p>{group.map(choice=>choice.essay.text).join("\n\n")}</p>
       </div>)}
-      <div className="studio-actions">
-        <button type="button" className="quiet" onClick={()=>setReviewing(false)}><ArrowLeft size={15}/> 다시 선택</button>
-        <button type="button" className="outline" onClick={onClose}>취소</button>
-        <button type="button" className="primary" disabled={overLimit} onClick={importAnswers}><Check size={15}/> 선택한 일화 가져오기</button>
+      <div className="action-split">
+        <div className="action-side">
+          <button type="button" className="outline" onClick={()=>setReviewing(false)}><ArrowLeft size={15} aria-hidden="true"/> 다시 선택</button>
+          <button type="button" className="quiet" onClick={onClose}>취소</button>
+        </div>
+        <button type="button" className="primary" disabled={overLimit} onClick={importAnswers}><Check size={15}/> 일화 가져오기</button>
       </div>
     </div>:<>
       <p className="studio-hint">현재 문서에 포함된 경험을 먼저 보여줍니다. 같은 문항의 일화는 한 답변으로 묶습니다.</p>
@@ -146,9 +148,12 @@ function EssayPicker({items,includedIds,answers,onClose,onImport}:{
         {!visible.length&&<p>가져올 일화가 없습니다. 전체 경험을 확인하거나 경험의 자소서 일화를 먼저 작성해 주세요.</p>}
       </div>
       {overLimit&&<p className="alert" role="alert">문항은 20개, 한 답변은 일화 10개와 12,000자까지 담을 수 있습니다. 선택을 줄여 주세요.</p>}
-      <div className="studio-actions">
-        <span>{choices.length}개 일화 선택</span><button type="button" className="outline" onClick={onClose}>취소</button>
-        <button type="button" className="primary" disabled={!choices.length||overLimit} onClick={()=>setReviewing(true)}>가져오기 전 미리보기</button>
+      <div className="action-split">
+        <button type="button" className="outline" onClick={onClose}>취소</button>
+        <div className="action-side">
+          <small>{choices.length}개 선택</small>
+          <button type="button" className="primary" disabled={!choices.length||overLimit} onClick={()=>setReviewing(true)}>미리보기</button>
+        </div>
       </div>
     </>}
   </div>;

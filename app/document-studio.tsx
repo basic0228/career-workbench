@@ -3,7 +3,7 @@
 import {useNotify} from "./notifications";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {ArrowDown,ArrowUp,Check,Download,FileText,Layers3,Pencil,Plus,Printer,X} from "lucide-react";
+import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,Download,FileText,Layers3,Pencil,Plus,Printer,X} from "lucide-react";
 import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolveDocument,templates,type DocumentOutput,type DocumentKind,type DocumentVersion,type TemplateKey} from "../data/documents";
 import type {Experience} from "../data/model";
 import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
@@ -264,14 +264,18 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
           </li>)}</ol>
           {kind==="resume"&&<DocumentEssayEditor answers={draft.essayAnswers??[]} items={items} includedIds={draft.experienceIds}
             onChange={value=>update("essayAnswers",value)}/>}
-          <div className="studio-actions"><button type="button" className="outline" onClick={cancelEdit}>취소</button>
-            <button type="submit" className="primary">저장 전 미리보기</button></div>
+          <div className="action-split"><button type="button" className="outline" onClick={cancelEdit}>취소</button>
+            <button type="submit" className="primary">저장 전 미리보기 <ArrowRight size={15} aria-hidden="true"/></button></div>
         </form>}
-        <div className="studio-previewbar" ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{initialDocument?" · 저장한 내용":""}</small></div>
+        <div className={reviewed?"studio-previewbar reviewing":"studio-previewbar"} ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{initialDocument?" · 저장한 내용":""}</small></div>
           {!draft&&<button className="outline" disabled={!canEdit} onClick={editOutput}><Pencil size={15}/> 문서 편집</button>}
-          {reviewed&&<div className="studio-actions"><button className="outline" disabled={busy} onClick={()=>setReviewed(false)}>편집으로</button>
-            <button className="outline" disabled={busy} onClick={cancelEdit}>취소</button>
-            <button className="primary" disabled={busy} onClick={saveOutput}><Check size={16}/>{busy?"저장 중":"문서 저장"}</button></div>}
+          {reviewed&&<div className="action-split">
+            <div className="action-side">
+              <button type="button" className="outline" disabled={busy} onClick={()=>setReviewed(false)}><ArrowLeft size={15} aria-hidden="true"/> 편집으로</button>
+              <button type="button" className="quiet" disabled={busy} onClick={cancelEdit}>취소</button>
+            </div>
+            <button type="button" className="primary" disabled={busy} onClick={saveOutput}><Check size={16} aria-hidden="true"/>{busy?"저장 중":"문서 저장"}</button>
+          </div>}
         </div>
         <div className="studio-paper-area" ref={paperRef}>
           <DocumentPaper version={current} kind={kind} template={template} projects={projects} common={common} profileAsOf={profileAsOf} answers={answers}/>

@@ -3,7 +3,7 @@
 import {useNotify} from "./notifications";
 
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
-import {ArrowLeft,Check,Database,Plus,Settings,X} from "lucide-react";
+import {ArrowLeft,ArrowRight,Check,Database,Plus,Settings,X} from "lucide-react";
 import {emptyResumeProfile,formatProfilePhone,profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,resumeProfileInput,type ResumeProfile} from "../data/resume-profile";
 
 const endpoint="/api/resume-profile";
