@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {Sparkles} from "lucide-react";
 import {evidenceDraftFields,evidenceDraftResult,intakeAccept,intakeBytes,intakeExtension,intakeFileCount} from "../data/experience-intake";
 import type {Experience} from "../data/model";
@@ -29,8 +29,8 @@ function appendLines(before:string,lines:string[]){
   return [before.trim(),...[...new Set(lines)].filter(line=>line&&!existing.has(line))].filter(Boolean).join("\n");
 }
 
-export default function EvidenceDraft({draft,pendingFiles,setDraft,review}:{draft:Experience;pendingFiles?:File[];
-  setDraft:(change:(current:Experience|null)=>Experience|null)=>void;review:boolean}){
+export default function EvidenceDraft({draft,pendingFiles,setDraft,review,secondaryActions}:{draft:Experience;pendingFiles?:File[];
+  setDraft:(change:(current:Experience|null)=>Experience|null)=>void;review:boolean;secondaryActions?:ReactNode}){
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [changes,setChanges]=useState<Change[]>([]);
@@ -51,8 +51,8 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review}:{draf
   const reviewReady=evidenceDraftFields.keyof().options.some(key=>draft[key].trim());
   const needInput=review&&!reviewReady;
   const blocked=count>intakeFileCount?"분석할 첨부 파일을 5개 이하로 줄여 주세요.":
-    needInput?"경험 제목이나 내용을 하나 이상 입력하면 검토할 수 있어요.":
-    !review&&!count?"PDF, 이미지, DOCX, XLSX, PPTX 또는 텍스트 파일을 첨부해 주세요.":"";
+    needInput?"제목이나 경험 내용을 입력하면 검토할 수 있어요.":
+    !review&&!count?"파일을 첨부하면 초안을 채울 수 있어요. PDF·이미지·Office·텍스트 지원":"";
   const hintId=review?"ai-review-prerequisite":"ai-draft-prerequisite";
 
   async function run(){
@@ -131,15 +131,18 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review}:{draf
   }
 
   return <div className="evidence-ai">
-    <button className="quiet" type="button" disabled={busy||!!blocked} aria-describedby={hintId} onClick={run}>
-      <Sparkles size={14}/> {review?"AI 보강 제안":"근거로 초안 채우기"}
-    </button>
+    <div className="evidence-ai-actions">
+      <button className="draft-action" type="button" disabled={busy||!!blocked} aria-describedby={hintId} onClick={run}>
+        <Sparkles size={14}/> {review?"AI 보강 제안":"근거로 초안 채우기"}
+      </button>
+      {secondaryActions}
+    </div>
     {blocked?<DraftPrerequisite id={hintId} message={blocked}
       target={needInput&&count<=intakeFileCount?"experience-title":review?"experience-attachments":undefined}
-      label={needInput&&count<=intakeFileCount?"경험 제목 입력하기":"첨부 파일 보기"}/>:
+      label={needInput&&count<=intakeFileCount?"제목 입력":"첨부 파일 보기"}/>:
       <small id={hintId}>{count
         ?`첨부 파일 ${count}개를 OpenAI로 분석해요. 최대 5개, 합계 8MB까지예요.`
-        :"입력한 내용을 OpenAI로 검토해요. 첨부 파일 없이도 검토할 수 있어요."}</small>}
+        :"첨부 없이 입력한 내용만 OpenAI로 검토해요."}</small>}
     {(busy||message)&&<small role="status">{busy?"AI가 근거와 입력 내용을 검토하는 중…":message}</small>}
     {!!changes.length&&<fieldset className="evidence-ai-changes">
       <legend>입력창에 반영할 제안</legend>

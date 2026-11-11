@@ -383,7 +383,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
   const resumeHasRoom=!draft.resume.trim()||legacyVersions.some(version=>!draft.variants[version.key].draft.trim());
   const essayHasRoom=!draft.essays.length||draft.essays.some(entry=>!entry.text.trim());
   const canReview=hasReviewContent(reviewSnapshot(draft));
-  const draftInputHint="‘내가 한 행동’ 또는 ‘확인 가능한 결과’를 하나 이상 입력하면 채울 수 있어요.";
+  const draftInputHint="행동이나 결과를 하나 이상 입력하면 채울 수 있어요.";
   const usageCounts=new Map<Experience["tech"][number],number>();
   for(const item of experiences)for(const tech of new Set(item.tech))usageCounts.set(tech,(usageCounts.get(tech)??0)+1);
   const rankedTech=[...technologies].sort((a,b)=>(usageCounts.get(b)??0)-(usageCounts.get(a)??0));
@@ -496,29 +496,28 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
           {!matchingTech.length&&<small>검색 결과가 없습니다.</small>}
         </details>
       </fieldset>
-      <button className="quiet evidence-shortcut" type="button" onClick={()=>focusDraftInput("experience-attachments")}>
-        <FileText size={15}/> 근거 파일로 초안 시작하기
-      </button>
-      {storyFields.map(([key,label])=>text(key,label,true))}
-      <section className="evidence-editor" aria-labelledby="evidence-heading">
-        <h3 id="evidence-heading">근거 및 보강</h3>
-        <details className="evidence-guide">
-          <summary><CircleHelp size={14} aria-hidden="true"/> 근거 자료 예시</summary>
-          <ul>
-            <li><strong>요구사항·범위</strong> — 요구사항 정의서, 이슈 티켓, 회의록</li>
-            <li><strong>내가 한 일</strong> — 직접 작성한 API 명세, PR·커밋, 작업 이력</li>
-            <li><strong>결과·검증</strong> — 테스트 결과, 검수 기록, 배포 이력, 측정표</li>
-          </ul>
-          <p>보관이 허용된 파일을 올리거나 공유 링크를 연결하세요. 사내 자료는 문서명과 페이지·시트만 적어도 됩니다.</p>
-        </details>
-
-        <div className="field">
-          <label htmlFor="evidence-location">근거 위치</label>
-          <textarea id="evidence-location" rows={3} value={draft.location}
-            placeholder="예: 통합테스트 결과.xlsx · 검색 시트 12–18행"
-            onChange={e=>set("location",e.target.value)}/>
+      <section className="experience-story" aria-labelledby="experience-story-title">
+        <div className="experience-section-head">
+          <h3 id="experience-story-title">경험 내용</h3>
+          <button className="quiet evidence-shortcut" type="button" onClick={()=>focusDraftInput("experience-attachments")}>
+            <FileText size={14}/> 근거 파일로 시작 <ArrowDown size={13}/>
+          </button>
         </div>
-
+        <div className="form-grid experience-story-fields">{storyFields.map(([key,label])=>text(key,label,true))}</div>
+      </section>
+      <section className="evidence-editor" aria-labelledby="evidence-heading">
+        <div className="experience-section-head">
+          <h3 id="evidence-heading">근거 및 보강</h3>
+          <details className="evidence-guide">
+            <summary><CircleHelp size={14} aria-hidden="true"/> 근거 자료 예시</summary>
+            <ul>
+              <li><strong>요구사항·범위</strong> — 요구사항 정의서, 이슈 티켓, 회의록</li>
+              <li><strong>내가 한 일</strong> — 직접 작성한 API 명세, PR·커밋, 작업 이력</li>
+              <li><strong>결과·검증</strong> — 테스트 결과, 검수 기록, 배포 이력, 측정표</li>
+            </ul>
+            <p>보관이 허용된 파일을 올리거나 공유 링크를 연결하세요. 사내 자료는 문서명과 페이지·시트만 적어도 됩니다.</p>
+          </details>
+        </div>
         <div className="evidence-attachments">
           <h4 id="experience-attachments" tabIndex={-1}>근거 자료 <small>{draft.refs.length+(pendingFiles?.length??0)}개</small></h4>
           <EvidenceFiles linked={draft.refs.map(ref=>ref.url)} full={draft.refs.length>=20}
@@ -544,56 +543,66 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
           <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
         </div>
         <div className="field">
-          <div className="evidence-review-row">
-            <label htmlFor="evidence-improve">보강할 내용</label>
-            <button className="quiet" type="button" disabled={checking||!canReview} aria-describedby={canReview?undefined:"basic-review-prerequisite"} onClick={()=>suggestReview(false)}><Sparkles size={14}/> 기본 검토</button>
-            {geminiAvailable&&<button className="quiet" type="button" disabled={checking||!canReview} aria-describedby={canReview?"gemini-review-note":"basic-review-prerequisite"} onClick={()=>suggestReview(true)}>Gemini 검토</button>}
-          </div>
-          {!canReview&&<DraftPrerequisite id="basic-review-prerequisite" message="기본 검토는 제목이나 경험 설명을 입력하면 사용할 수 있어요."
-            target="experience-title" label="경험 제목 입력하기"/>}
+          <label htmlFor="evidence-location">근거 위치</label>
+          <textarea id="evidence-location" rows={3} value={draft.location}
+            placeholder="예: 통합테스트 결과.xlsx · 검색 시트 12–18행"
+            onChange={e=>set("location",e.target.value)}/>
+        </div>
+
+        <div className="field evidence-review-field">
+          <label htmlFor="evidence-improve">보강할 내용</label>
           <textarea id="evidence-improve" rows={3} value={draft.improve}
             placeholder="검토 버튼을 눌러 보강할 내용을 제안받으세요."
             onChange={e=>set("improve",e.target.value)}/>
           {geminiAvailable&&<small id="gemini-review-note">Gemini 검토를 선택하면 입력한 경험 설명이 Google로 전송됩니다.</small>}
-          <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review/>
+          <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review secondaryActions={<>
+            <button className="quiet" type="button" disabled={checking||!canReview}
+              aria-describedby={canReview?undefined:"ai-review-prerequisite"} onClick={()=>suggestReview(false)}>기본 검토</button>
+            {geminiAvailable&&<button className="quiet" type="button" disabled={checking||!canReview}
+              aria-describedby={canReview?"gemini-review-note":"ai-review-prerequisite"} onClick={()=>suggestReview(true)}>Gemini 검토</button>}
+          </>}/>
           {(checking||checkMessage)&&<small className="evidence-review-status" role="status">{checking?"검토 중…":checkMessage}</small>}
         </div>
 
       </section>
-      <div className="editor-draft-heading"><h3>이력서 문장과 버전</h3>
-        <div className="editor-draft-tools">
-          <button className="quiet" type="button" disabled={!hasDraftSource||!resumeHasRoom} aria-describedby={!hasDraftSource||!resumeHasRoom?"resume-draft-prerequisite":undefined} onClick={fillResume}><Sparkles size={14}/> 이력서 초안 채우기</button>
-          <DraftFillHelp label="이력서 초안 채우기 안내">
-            <p><strong>어떤 내용으로 채우나요?</strong> ‘내가 한 행동’과 ‘확인 가능한 결과’를 조합해 빈 기본 문장과 버전별 재사용 초안을 채워요.</p>
-            <p>통합본과 원티드는 입력한 기본 문장을 우선 사용해요. 백엔드 버전은 행동·결과를, Vue·Spring 버전은 고객 요구사항·행동·결과를 사용해요.</p>
-          </DraftFillHelp>
+      <section className="experience-output">
+        <div className="editor-draft-heading"><h3>이력서 문장과 버전</h3>
+          <div className="editor-draft-tools">
+            <button className="draft-action" type="button" disabled={!hasDraftSource||!resumeHasRoom} aria-describedby={!hasDraftSource||!resumeHasRoom?"resume-draft-prerequisite":undefined} onClick={fillResume}><Sparkles size={14}/> 이력서 초안 채우기</button>
+            <DraftFillHelp label="이력서 초안 채우기 안내">
+              <p><strong>어떤 내용으로 채우나요?</strong> ‘내가 한 행동’과 ‘확인 가능한 결과’를 조합해 빈 기본 문장과 버전별 재사용 초안을 채워요.</p>
+              <p>통합본과 원티드는 입력한 기본 문장을 우선 사용해요. 백엔드 버전은 행동·결과를, Vue·Spring 버전은 고객 요구사항·행동·결과를 사용해요.</p>
+            </DraftFillHelp>
+          </div>
         </div>
-      </div>
-      {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
-        message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
-        target={resumeHasRoom?"experience-action":undefined} label="행동 입력으로 이동"/>}
-      {resumeMessage&&<p className="editor-draft-note" role="status">{resumeMessage}</p>}
-      {text("resume","기본 문장",true)}
-      {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
-      return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
-      <div className="editor-draft-heading"><h3>자기소개서 문항과 일화</h3>
-        <div className="editor-draft-tools">
-          <button className="quiet" type="button" disabled={!hasDraftSource||!essayHasRoom} aria-describedby={!hasDraftSource||!essayHasRoom?"essay-draft-prerequisite":undefined} onClick={fillEssay}><Sparkles size={14}/> 자소서 초안 채우기</button>
-          <DraftFillHelp label="자소서 초안 채우기 안내">
-            <p><strong>어떤 내용으로 채우나요?</strong> 문제 → 고객 요구사항 → 배경 순으로 확인해 처음 값이 있는 항목을 ‘상황’으로 쓰고, 입력한 행동과 결과를 이어 붙여요.</p>
-            <p>빈 일화에 같은 초안을 채워요. 문항이 없으면 ‘직무 역량’ 후보를 추가해요.</p>
-          </DraftFillHelp>
+        {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
+          message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
+          target={resumeHasRoom?"experience-action":undefined} label="행동 입력"/>}
+        {resumeMessage&&<p className="editor-draft-note" role="status">{resumeMessage}</p>}
+        {text("resume","기본 문장",true)}
+        {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
+        return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
+      </section>
+      <section className="experience-output">
+        <div className="editor-draft-heading"><h3>자기소개서 문항과 일화</h3>
+          <div className="editor-draft-tools">
+            <button className="draft-action" type="button" disabled={!hasDraftSource||!essayHasRoom} aria-describedby={!hasDraftSource||!essayHasRoom?"essay-draft-prerequisite":undefined} onClick={fillEssay}><Sparkles size={14}/> 자소서 초안 채우기</button>
+            <DraftFillHelp label="자소서 초안 채우기 안내">
+              <p><strong>어떤 내용으로 채우나요?</strong> 문제 → 고객 요구사항 → 배경 순으로 확인해 처음 값이 있는 항목을 ‘상황’으로 쓰고, 입력한 행동과 결과를 이어 붙여요.</p>
+              <p>빈 일화에 같은 초안을 채워요. 문항이 없으면 ‘직무 역량’ 후보를 추가해요.</p>
+            </DraftFillHelp>
+          </div>
         </div>
-      </div>
-      {(!hasDraftSource||!essayHasRoom)&&<DraftPrerequisite id="essay-draft-prerequisite"
-        message={!essayHasRoom?"채울 빈 일화가 없어요. 문항을 추가하면 다시 채울 수 있어요.":draftInputHint}
-        target={essayHasRoom?"experience-action":draft.essays.length<20?"experience-add-question":undefined}
-        label={essayHasRoom?"행동 입력으로 이동":"문항 추가로 이동"}/>}
-      {essayMessage&&<p className="editor-draft-note" role="status">{essayMessage}</p>}
-      <EssayGuide/><datalist id="essay-questions">{questions.map(q=><option key={q} value={q}/>)}</datalist>
-      {draft.essays.map((e,i)=>{const update=(value:Partial<typeof e>)=>set("essays",draft.essays.map((q,j)=>j===i?{...q,...value}:q));
-      return <div className="essay-editor" key={i}><div className="form-grid removable"><label className="field"><span>문항</span><input required list="essay-questions" placeholder="예: 기술적 문제 해결" value={e.question} onChange={ev=>update({question:ev.target.value})}/></label><label className="field"><span>활용 여부</span><select value={e.usage} onChange={ev=>update({usage:ev.target.value as typeof e.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><button type="button" className="icon" aria-label="문항 제거" onClick={()=>set("essays",draft.essays.filter((_,j)=>j!==i))}><X size={17}/></button></div><label className="field"><span>일화</span><textarea rows={4} placeholder="예: 어떤 문제가 있었고, 내가 무엇을 바꿨으며, 어떤 결과를 확인했나요?" value={e.text} onChange={ev=>update({text:ev.target.value})}/></label></div>;})}
-      <button id="experience-add-question" className="outline" type="button" disabled={draft.essays.length>=20} onClick={()=>set("essays",[...draft.essays,{question:"",usage:"후보",text:""}])}><Plus size={16}/> 문항 추가</button>
+        {(!hasDraftSource||!essayHasRoom)&&<DraftPrerequisite id="essay-draft-prerequisite"
+          message={!essayHasRoom?"채울 빈 일화가 없어요. 문항을 추가하면 다시 채울 수 있어요.":draftInputHint}
+          target={essayHasRoom?"experience-action":draft.essays.length<20?"experience-add-question":undefined}
+          label={essayHasRoom?"행동 입력":"문항 추가로 이동"}/>}
+        {essayMessage&&<p className="editor-draft-note" role="status">{essayMessage}</p>}
+        <EssayGuide/><datalist id="essay-questions">{questions.map(q=><option key={q} value={q}/>)}</datalist>
+        {draft.essays.map((e,i)=>{const update=(value:Partial<typeof e>)=>set("essays",draft.essays.map((q,j)=>j===i?{...q,...value}:q));
+        return <div className="essay-editor" key={i}><div className="form-grid removable"><label className="field"><span>문항</span><input required list="essay-questions" placeholder="예: 기술적 문제 해결" value={e.question} onChange={ev=>update({question:ev.target.value})}/></label><label className="field"><span>활용 여부</span><select value={e.usage} onChange={ev=>update({usage:ev.target.value as typeof e.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><button type="button" className="icon" aria-label="문항 제거" onClick={()=>set("essays",draft.essays.filter((_,j)=>j!==i))}><X size={17}/></button></div><label className="field"><span>일화</span><textarea rows={4} placeholder="예: 어떤 문제가 있었고, 내가 무엇을 바꿨으며, 어떤 결과를 확인했나요?" value={e.text} onChange={ev=>update({text:ev.target.value})}/></label></div>;})}
+        <button id="experience-add-question" className="outline" type="button" disabled={draft.essays.length>=20} onClick={()=>set("essays",[...draft.essays,{question:"",usage:"후보",text:""}])}><Plus size={16}/> 문항 추가</button>
+      </section>
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions"><button className="outline" type="button" onClick={onClose}>취소</button><button className="primary" type="submit">저장 전 미리보기 <ArrowRight size={16}/></button></div>
     </form>}
