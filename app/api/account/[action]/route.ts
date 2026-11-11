@@ -1,6 +1,6 @@
 import { eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { jobRole } from "../../../../data/job-role";
+import { jobRoleInput } from "../../../../data/job-role";
 import { getDb } from "../../../../db";
 import { workbenchAccounts, workbenchAuthAttempts, workbenchSessions } from "../../../../db/schema";
 import {
@@ -55,8 +55,8 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   if(action==="job-role"){
     const user=await getWorkbenchUser();
     if(!user)return reply("작업실에 로그인해 주세요.",401);
-    const role=z.object({jobRole}).safeParse(body);
-    if(!role.success)return reply("직무를 선택해 주세요.",400);
+    const role=jobRoleInput.safeParse(body);
+    if(!role.success)return reply(role.error.issues[0]?.path[0]==="customJobRole"?"직무명을 직접 입력해 주세요.":"직무를 선택해 주세요.",400);
     const [saved]=await db.update(workbenchAccounts).set(role.data)
       .where(eq(workbenchAccounts.workspaceId,user.userId)).returning({jobRole:workbenchAccounts.jobRole});
     return saved?Response.json(saved,{headers:privateHeaders}):reply("계정을 찾을 수 없어요.",404);
@@ -74,8 +74,8 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   if(action==="signup"){
     if(process.env.ALLOW_SIGNUP!=="true")return reply("현재 회원가입을 받을 수 없어요.",403);
     if(!newPassword.safeParse(password).success)return reply("비밀번호를 12자 이상으로 입력해 주세요.",400);
-    const role=z.object({jobRole}).safeParse(body);
-    if(!role.success)return reply("직무를 선택해 주세요.",400);
+    const role=jobRoleInput.safeParse(body);
+    if(!role.success)return reply(role.error.issues[0]?.path[0]==="customJobRole"?"직무명을 직접 입력해 주세요.":"직무를 선택해 주세요.",400);
     const passwordHash=await hashPassword(password);
     const created=await db.insert(workbenchAccounts).values({
       email,workspaceId:"local:"+crypto.randomUUID(),passwordHash,jobRole:role.data.jobRole,
