@@ -337,3 +337,5 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .experience-start-evidence{margin-bottom:14px;padding:10px 12px;border:1px solid #ded7fc;border-radius:9px;background:#faf8ff}
 .experience-start-evidence li{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .experience-start-evidence h3 svg{margin-right:4px;color:var(--primary)}
+
+.experience-essay-step .editor-draft-heading{margin-top:0}

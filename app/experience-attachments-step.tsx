@@ -34,7 +34,7 @@ export default function ExperienceAttachmentsStep({onClose,onContinue}:{
   return <dialog ref={dialog} className="editor experience-attachment-step" aria-labelledby="experience-attachment-title"
     onCancel={event=>{event.preventDefault();onClose();}}>
     <div className="editor-head">
-      <div><div className="eyebrow">경험 추가 · 1 / 2</div><h2 id="experience-attachment-title">근거 파일 첨부</h2></div>
+      <div><div className="eyebrow">경험 추가 · 1 / 3</div><h2 id="experience-attachment-title">근거 파일 첨부</h2></div>
       <button type="button" className="icon" aria-label="닫기" onClick={onClose}><X size={20}/></button>
     </div>
     <div className="editor-body">
