@@ -654,17 +654,22 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
         <button id="experience-add-question" className="outline" type="button" disabled={draft.essays.length>=20} onClick={()=>set("essays",[...draft.essays,{question:"",usage:"후보",text:""}])}><Plus size={16}/> 문항 추가</button>
       </section>}
       {error&&<p className="alert" role="alert">{error}</p>}
-      <div className="editor-actions">
-        <button className="outline" type="button" onClick={guided&&!evidenceStep?()=>setStep(step-1):onClose}>
-          {guided&&!evidenceStep?<><ArrowLeft size={16}/> {essayStep?"경험 편집":"근거 준비"}</>:"취소"}
+      <div className={guided?"editor-actions experience-step-actions":"editor-actions"}>
+        <button className="outline step-back" type="button"
+          aria-label={guided&&!evidenceStep?(essayStep?"경험 작성으로 돌아가기":"근거 준비로 돌아가기"):undefined}
+          onClick={guided&&!evidenceStep?()=>setStep(step-1):onClose}>
+          {guided&&!evidenceStep?<><ArrowLeft size={15} aria-hidden="true"/> 이전</>:"취소"}
         </button>
-        {guided&&!evidenceStep&&<button className="quiet" type="button" onClick={event=>{
-          if(essayStep||event.currentTarget.form?.reportValidity())onReview("skip");
-        }}>
-          {draft.essays.length?"자소서 제외하고 저장":"자소서는 나중에"}
+        {guided&&!evidenceStep&&<button className="quiet step-skip" type="button"
+          aria-label={draft.essays.length?"자소서 제외하고 저장":undefined}
+          onClick={event=>{
+            if(essayStep||event.currentTarget.form?.reportValidity())onReview("skip");
+          }}>
+          {draft.essays.length?"자소서 제외":"자소서는 나중에"}
         </button>}
         <button className="primary" type="submit">
-          {evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):guided&&!essayStep?"자소서 작성":"저장 전 미리보기"} <ArrowRight size={16}/>
+          {evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):guided?(essayStep?"미리보기":"자소서 작성"):"저장 전 미리보기"}
+          <ArrowRight size={16} aria-hidden="true"/>
         </button>
       </div>
     </form>}

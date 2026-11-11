@@ -333,3 +333,16 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .experience-essay-step .editor-draft-heading{margin-top:0}
 
 .evidence-linked-file span{flex:1;min-width:0;overflow-wrap:anywhere}
+
+.experience-step-actions{flex-wrap:nowrap;gap:8px}
+.experience-step-actions .step-back{margin-right:auto}
+.experience-step-actions button{white-space:nowrap;min-height:44px}
+@media(max-width:460px){
+  .experience-step-actions{gap:4px;padding-block:8px}
+  .experience-step-actions button{font-size:13px;gap:4px;padding-inline:8px}
+  .experience-step-actions .step-skip{padding-inline:5px}
+}
+@media(max-width:340px){
+  .experience-step-actions button{font-size:12px;padding-inline:6px}
+  .experience-step-actions .primary svg{width:13px}
+}
