@@ -1,6 +1,7 @@
 import {Buffer} from "node:buffer";
 import {z} from "zod";
 import {getWorkbenchUser} from "../../workbench-auth";
+import {jobRoleGuidance} from "../../../data/job-role";
 import {technologies} from "../../../data/model";
 import {
   intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeCandidate,intakeExtension,intakeFileCount,
@@ -98,17 +99,17 @@ async function analyzeWithOpenAI(key:string,instructions:string,content:Part[],f
 export async function GET(){
   const user=await getWorkbenchUser();
   if(!user)return fail("작업실에 로그인해 주세요.",401);
-  return reply({available:user.legacy&&!!process.env.OPENAI_API_KEY?.trim()});
+  return reply({available:!!process.env.OPENAI_API_KEY?.trim()});
 }
 
 export async function POST(request:Request){
   const user=await getWorkbenchUser();
   if(!user)return fail("작업실에 로그인해 주세요.",401);
-  if(!user.legacy)return fail("이 작업실에 OpenAI 분석이 연결되지 않았어요.",403);
   if(request.headers.get("origin")!==(process.env.APP_ORIGIN ?? new URL(request.url).origin)||request.headers.get("sec-fetch-site")==="cross-site")
     return fail("요청 출처를 확인해 주세요.",403);
   const key=process.env.OPENAI_API_KEY?.trim();
   if(!key)return fail("관리자가 OpenAI 분석을 연결한 뒤 사용할 수 있어요.",503);
+  const roleGuide=jobRoleGuidance(user.jobRole);
   const type=request.headers.get("content-type")??"";
   try{
     if(type.startsWith("application/json")){
@@ -120,7 +121,7 @@ export async function POST(request:Request){
       const input=followup.safeParse(value);
       if(!input.success)return fail("후보와 답변을 확인해 주세요.",400);
       const output=await analyzeWithOpenAI(key,[
-        boundary,fieldGuide,
+        boundary,fieldGuide,roleGuide,
         "사용자가 답변한 내용으로 초안을 보강하되 이미 있던 근거와 이전 답변은 유지한다. 새 문서나 근거 위치를 만들어내지 않는다.",
         "반환 형식은 {message: 반영한 내용의 짧은 안내, candidate: 수정된 후보 필드}다. candidate에 sources를 넣지 않는다.",
       ].join("\n"),[inputText(JSON.stringify(input.data))],"experience_refinement");
@@ -161,7 +162,7 @@ export async function POST(request:Request){
       }else return fail("지원하지 않는 파일 형식이에요.",400);
     }
     const output=await analyzeWithOpenAI(key,[
-      boundary,fieldGuide,
+      boundary,fieldGuide,roleGuide,
       "이력서에 쓸 만한 구체적 업무 단위별로 최대 5개 후보를 만든다. 여러 문서가 같은 경험을 설명하면 묶는다.",
       "각 후보는 sources 배열을 반드시 포함한다. 근거 객체는 {file: 자료 번호(0부터 시작), position: 페이지·시트/행·슬라이드·문단, excerpt: 문서에서 찾은 짧은 근거}다.",
       "근거가 없는 후보는 만들지 않는다. 위치가 불명확하면 빈 문자열로 둔다.",

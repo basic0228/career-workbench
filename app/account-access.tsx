@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { jobRoles } from "../data/job-role";
 import { Layers3, LockKeyhole } from "lucide-react";
 
 export default function AccountAccess({signupEnabled}:{
@@ -21,7 +22,7 @@ export default function AccountAccess({signupEnabled}:{
       setError("비밀번호가 서로 다릅니다.");
       return;
     }
-    const input={email:data.get("email"),password};
+    const input={email:data.get("email"),password,...(signup?{jobRole:data.get("jobRole")}:{})};
     setBusy(true);
     setError("");
     try{
@@ -55,6 +56,13 @@ export default function AccountAccess({signupEnabled}:{
         {signup&&<label className="field"><span>비밀번호 확인</span>
           <input name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required/>
           <small>비밀번호는 12자 이상으로 입력해 주세요.</small>
+        </label>}
+        {signup&&<label className="field"><span>직무</span>
+          <select name="jobRole" defaultValue="" required>
+            <option value="" disabled>내 직무를 선택해 주세요</option>
+            {jobRoles.map(role=><option key={role}>{role}</option>)}
+          </select>
+          <small>AI가 자료에서 내 직무와 관련된 경험을 우선 찾아요.</small>
         </label>}
         {error&&<p className="alert" role="alert">{error}</p>}
         <button type="submit" className="primary" disabled={busy}><LockKeyhole size={16}/>{busy?"처리 중…":title}</button>

@@ -1,9 +1,10 @@
 import { eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
+import { jobRole } from "../../../../data/job-role";
 import { getDb } from "../../../../db";
 import { workbenchAccounts, workbenchAuthAttempts, workbenchSessions } from "../../../../db/schema";
 import {
-  digest, formatSessionCookie, getAccountSession, hashPassword,
+  digest, formatSessionCookie, getAccountSession, getWorkbenchUser, hashPassword,
   normalizeEmail, startSession, verifyPassword,
 } from "../../../workbench-auth";
 
@@ -43,13 +44,23 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
     if(session)await db.delete(workbenchSessions).where(eq(workbenchSessions.tokenHash,session.tokenHash));
     return new Response(null,{status:303,headers:{...privateHeaders,Location:"/","Set-Cookie":formatSessionCookie(null)}});
   }
-  if(!["signup","login"].includes(action))return reply("요청을 찾을 수 없습니다.",404);
+  if(!["signup","login","job-role"].includes(action))return reply("요청을 찾을 수 없습니다.",404);
   if(!request.headers.get("content-type")?.startsWith("application/json"))return reply("입력 형식을 확인해 주세요.",415);
   if(Number(request.headers.get("content-length"))>4096)return reply("입력값이 너무 깁니다.",413);
   const raw=await request.text();
   if(raw.length>4096)return reply("입력값이 너무 깁니다.",413);
   let body:unknown;
   try{body=JSON.parse(raw);}catch{return reply("입력 형식을 확인해 주세요.",400);}
+
+  if(action==="job-role"){
+    const user=await getWorkbenchUser();
+    if(!user)return reply("작업실에 로그인해 주세요.",401);
+    const role=z.object({jobRole}).safeParse(body);
+    if(!role.success)return reply("직무를 선택해 주세요.",400);
+    const [saved]=await db.update(workbenchAccounts).set(role.data)
+      .where(eq(workbenchAccounts.workspaceId,user.userId)).returning({jobRole:workbenchAccounts.jobRole});
+    return saved?Response.json(saved,{headers:privateHeaders}):reply("계정을 찾을 수 없어요.",404);
+  }
 
   const ip=request.headers.get("cf-connecting-ip")??"unknown";
   const limitError=()=>reply("요청이 많아요. 잠시 뒤 다시 시도해 주세요.",429);
@@ -63,9 +74,11 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   if(action==="signup"){
     if(process.env.ALLOW_SIGNUP!=="true")return reply("현재 회원가입을 받을 수 없어요.",403);
     if(!newPassword.safeParse(password).success)return reply("비밀번호를 12자 이상으로 입력해 주세요.",400);
+    const role=z.object({jobRole}).safeParse(body);
+    if(!role.success)return reply("직무를 선택해 주세요.",400);
     const passwordHash=await hashPassword(password);
     const created=await db.insert(workbenchAccounts).values({
-      email,workspaceId:"local:"+crypto.randomUUID(),passwordHash,
+      email,workspaceId:"local:"+crypto.randomUUID(),passwordHash,jobRole:role.data.jobRole,
     }).onConflictDoNothing().returning({email:workbenchAccounts.email});
     if(!created.length)return reply("이 이메일로 가입할 수 없어요. 로그인 화면에서 확인해 주세요.",409);
     return success(await startSession(email));

@@ -18,7 +18,7 @@ export default async function Home() {
   }
   return <Workbench
     initial={user.legacy?seed.map((item)=>experience.parse(item)):[]}
-    account={{email:user.email,name:user.fullName}}
+    account={{email:user.email,name:user.fullName,jobRole:user.jobRole}}
     legacyLinks={user.legacy?legacyLinks:undefined}
   />;
 }

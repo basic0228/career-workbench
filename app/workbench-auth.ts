@@ -37,7 +37,7 @@ export async function getAccountSession() {
   const tokenHash=digest(token);
   const [row]=await getDb().select({
     userId:workbenchAccounts.workspaceId,email:workbenchAccounts.email,fullName:workbenchAccounts.fullName,
-    legacy:workbenchAccounts.legacy,temporaryPassword:workbenchAccounts.temporaryPassword,
+    jobRole:workbenchAccounts.jobRole,legacy:workbenchAccounts.legacy,temporaryPassword:workbenchAccounts.temporaryPassword,
     setupOnly:workbenchSessions.setupOnly,
   }).from(workbenchSessions).innerJoin(workbenchAccounts,eq(workbenchAccounts.email,workbenchSessions.email))
     .where(and(eq(workbenchSessions.tokenHash,tokenHash),gt(workbenchSessions.expiresAt,Date.now()))).limit(1);

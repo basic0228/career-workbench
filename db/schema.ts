@@ -3,6 +3,7 @@ import { bigint, boolean, customType, index, integer, primaryKey, pgTable, text 
 export const workbenchAccounts = pgTable("workbench_accounts", {
   email: text("email").primaryKey(),
   workspaceId: text("workspace_id").notNull().unique(),
+  jobRole: text("job_role"),
   fullName: text("full_name"),
   passwordHash: text("password_hash").notNull(),
   legacy: boolean("legacy").notNull().default(false),

@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS "workbench_accounts" (
 	"temporary_password" boolean DEFAULT false NOT NULL
 );
 
+ALTER TABLE "workbench_accounts" ADD COLUMN IF NOT EXISTS "job_role" text;
+
 CREATE UNIQUE INDEX IF NOT EXISTS "workbench_accounts_workspace_id_unique" ON "workbench_accounts" ("workspace_id");--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "workbench_auth_attempts" (
 	"key" text PRIMARY KEY NOT NULL,
