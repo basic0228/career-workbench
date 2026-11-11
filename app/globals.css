@@ -334,11 +334,12 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 
 .evidence-linked-file span{flex:1;min-width:0;overflow-wrap:anywhere}
 
-.experience-step-actions{flex-wrap:nowrap;gap:8px}
-.experience-step-actions .step-back{margin-right:auto}
+.experience-step-actions{justify-content:space-between;flex-wrap:nowrap;gap:8px}
+.experience-step-actions .step-forward{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-inline-start:auto}
 .experience-step-actions button{white-space:nowrap;min-height:44px}
 @media(max-width:460px){
-  .experience-step-actions{gap:4px;padding-block:8px}
+  .experience-step-actions{gap:6px;padding-block:8px}
+  .experience-step-actions .step-forward{gap:4px}
   .experience-step-actions button{font-size:13px;gap:4px;padding-inline:8px}
   .experience-step-actions .step-skip{padding-inline:5px}
 }
