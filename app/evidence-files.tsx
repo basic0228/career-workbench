@@ -1,0 +1,101 @@
+"use client";
+
+import {useEffect,useRef,useState} from "react";
+import {FileUp,FolderOpen,Plus} from "lucide-react";
+import {evidenceAccept,evidenceFileLimit,isSupportedEvidenceFile,type EvidenceFile,type EvidenceFilePage} from "../data/evidence-files";
+
+const endpoint="/api/evidence-files";
+export const fileUrl=(id:string)=>new URL(endpoint+"/"+id,window.location.origin).href;
+
+export async function uploadEvidenceFile(file:File,signal?:AbortSignal){
+  const response=await fetch(endpoint,{
+    method:"POST",headers:{"Content-Type":"application/octet-stream","x-evidence-filename":encodeURIComponent(file.name)},
+    body:file,signal,
+  });
+  const result=await response.json() as EvidenceFile&{error?:string};
+  if(!response.ok||!result.id)throw Error(result.error??"파일을 올리지 못했습니다.");
+  return result;
+}
+
+export default function EvidenceFiles({linked,onAttach,onAddLink,full}:{
+  linked:string[];onAttach:(file:{label:string;url:string})=>boolean;onAddLink:()=>void;full:boolean;
+}) {
+  const input=useRef<HTMLInputElement>(null);
+  const task=useRef<AbortController|null>(null);
+  const [expanded,setExpanded]=useState(false);
+  const [files,setFiles]=useState<EvidenceFile[]|null>(null);
+  const [cursor,setCursor]=useState<string>();
+  const [busy,setBusy]=useState("");
+  const [message,setMessage]=useState("");
+  useEffect(()=>()=>task.current?.abort(),[]);
+
+  function attach(file:EvidenceFile) {
+    const url=fileUrl(file.id);
+    if(linked.includes(url)){setMessage("이미 이 경험에 연결한 파일입니다.");return;}
+    if(onAttach({label:file.name,url}))setMessage("근거에 추가했어요. 경험을 저장하면 파일 연결이 반영됩니다.");
+    else setMessage("파일은 보관함에 업로드됐어요. 이 경험의 근거가 20개 미만이면 다시 연결할 수 있습니다.");
+  }
+
+  async function upload(file:File) {
+    if(task.current||full)return;
+    if(!isSupportedEvidenceFile(file.name)||!file.size||file.size>evidenceFileLimit){
+      setMessage("지원하는 형식의 15MB 이하 파일을 선택해 주세요.");return;
+    }
+    const controller=new AbortController();
+    task.current=controller;setBusy("파일 올리는 중…");setMessage("");
+    try{
+      const result=await uploadEvidenceFile(file,controller.signal);
+      if(controller.signal.aborted)return;
+      setFiles(previous=>previous?[result,...previous.filter(entry=>entry.id!==result.id)]:null);
+      attach(result);
+    }catch(err){
+      if(!controller.signal.aborted)setMessage(err instanceof Error?err.message:"파일을 올리지 못했습니다.");
+    }finally{
+      if(task.current===controller){task.current=null;setBusy("");}
+    }
+  }
+
+  async function list(next?:string) {
+    if(task.current)return;
+    const controller=new AbortController();
+    task.current=controller;setBusy("파일 목록 불러오는 중…");setMessage("");
+    try{
+      const query=next?"?"+new URLSearchParams({cursor:next}):"";
+      const response=await fetch(endpoint+query,{cache:"no-store",signal:controller.signal});
+      const result=await response.json() as EvidenceFilePage&{error?:string};
+      if(!response.ok)throw Error(result.error??"파일 목록을 불러오지 못했습니다.");
+      if(controller.signal.aborted)return;
+      setFiles(previous=>next?[...(previous??[]),...result.files]:result.files);
+      setCursor(result.cursor);
+    }catch(err){
+      if(!controller.signal.aborted)setMessage(err instanceof Error?err.message:"파일 목록을 불러오지 못했습니다.");
+    }finally{
+      if(task.current===controller){task.current=null;setBusy("");}
+    }
+  }
+
+  return <div className="evidence-files">
+    <div className="evidence-file-actions">
+      <input ref={input} hidden type="file" accept={evidenceAccept} aria-label="근거 파일 선택" onChange={event=>{
+        const file=event.target.files?.[0];event.target.value="";if(file)void upload(file);
+      }}/>
+      <button className="outline" type="button" disabled={full} onClick={onAddLink}><Plus size={15}/> 링크 추가</button>
+      <button className="outline" type="button" disabled={!!busy||full} title="PDF·문서·이미지·텍스트 · 파일당 15MB" onClick={()=>input.current?.click()}><FileUp size={16}/> 파일 업로드</button>
+      <button className="quiet" type="button" aria-expanded={expanded} disabled={!!busy} onClick={()=>{
+        setExpanded(!expanded);if(!expanded)void list();
+      }}><FolderOpen size={16}/> 올린 파일 선택</button>
+    </div>
+    {expanded&&<small>PDF·문서·이미지·텍스트 · 파일당 15MB</small>}
+    {(busy||message)&&<small className="evidence-file-status" role="status">{busy||message}</small>}
+    {expanded&&files&&<div className="evidence-file-list">
+      {!files.length&&<p>올린 파일이 없습니다.</p>}
+      <ul>{files.map(file=>{
+        const attached=linked.includes(fileUrl(file.id));
+        return <li key={file.id}><span>{file.name}<small>{Math.max(1,Math.ceil(file.size/1024)).toLocaleString("ko-KR")} KB</small></span>
+          <button type="button" className="quiet" disabled={attached||full||!!busy} onClick={()=>attach(file)}>
+            {attached?"연결됨":<><Plus size={14}/> 연결</>}</button></li>;
+      })}</ul>
+      {cursor&&<button type="button" className="quiet" disabled={!!busy} onClick={()=>list(cursor)}>더 보기</button>}
+    </div>}
+  </div>;
+}

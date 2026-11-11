@@ -1,0 +1,1 @@
+ALTER TABLE `document_versions` ADD `deleted` integer DEFAULT false NOT NULL;

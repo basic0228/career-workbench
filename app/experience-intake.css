@@ -1,0 +1,31 @@
+.intake-grid{display:grid;grid-template-columns:minmax(210px,.75fr) minmax(0,1.65fr);gap:14px;align-items:start}
+.intake .intake-panel{padding:18px;min-width:0}
+.intake-panel h2{margin-bottom:8px}
+.intake-panel .primary,.intake-panel .outline{margin-top:8px}
+.intake-muted{font-size:12px;color:var(--muted)}
+.intake-picker{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px;margin:8px 0;border:1px dashed #bfb4ec;border-radius:9px;background:#f7f4ff;color:#4f3e9d;font-weight:700}
+.intake-picker input{width:100%;min-width:0;font-size:12px}
+.intake-files,.intake-sources{list-style:none;padding:0;margin:8px 0 12px}
+.intake-files li{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.intake-files small,.intake-sources small,.intake-candidate-list small{display:block;color:var(--muted);font-size:11px}
+.intake-candidate-heading{margin-top:14px}
+.intake-candidate-list{display:grid;gap:6px;margin:6px 0}
+.intake-candidate-list button{text-align:left;padding:8px 9px;background:white;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.intake-candidate-list .active{background:#f7f4ff;border-color:#a99ae9}
+.intake-summary,.intake-status{white-space:pre-line;margin-bottom:10px;color:var(--muted)}
+.intake-status{color:var(--primary);font-weight:700}
+.intake-empty{text-align:center;padding:28px 8px;color:var(--muted)}
+.intake-title p{color:var(--muted)}
+.intake-fields{margin:8px 0 14px;display:grid;gap:7px}
+.intake-fields>div{display:grid;grid-template-columns:6em minmax(0,1fr);gap:5px}
+.intake-fields dt{font-weight:700}
+.intake-fields dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.intake-sources li,.intake-conversation{background:#f7f7fc;border-radius:8px;padding:9px 10px;margin-top:5px;overflow-wrap:anywhere}
+.intake-sources p{font-size:12px;margin-top:4px}
+.intake-conversation h3,.intake-destination h3{margin-bottom:7px}
+.intake-conversation .field{margin:8px 0 0}
+.intake-turn{border-bottom:1px solid var(--line);padding:5px 0;margin-bottom:6px}
+.intake-answer{background:#eeebfb;padding:4px 8px;border-radius:6px;white-space:pre-wrap}
+.intake-destination{padding-top:12px}
+.intake-check{display:flex;gap:5px;align-items:center}
+@media(max-width:760px){.intake-grid{grid-template-columns:1fr}.intake-fields>div{grid-template-columns:1fr;gap:1px}}

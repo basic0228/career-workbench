@@ -1,0 +1,359 @@
+"use client";
+
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {ArrowDown,ArrowUp,Check,Download,FileText,Layers3,Pencil,Printer} from "lucide-react";
+import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolveDocument,templates,type DocumentOutput,type DocumentKind,type DocumentVersion,type TemplateKey} from "../data/documents";
+import type {Experience} from "../data/model";
+import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
+import {documentAnswers,resolveEssaySource,type EssayAnswer} from "../data/document-essays";
+import {paperProjects,savedDocumentData,type PaperExperience,type PaperProjects,type SavedDocument} from "../data/saved-documents";
+import DocumentEssayEditor from "./document-essay-editor";
+import "./document-studio.css";
+import {openDocumentPrint} from "./document-print";
+
+const outputFields=[
+  ["name","이름",60],["headline","직무 헤드라인",140],["company","회사명",100],
+  ["employment","재직 기간·상태",100],["contact","연락처 또는 링크 (선택)",150],
+] as const;
+
+function moved<T>(list:T[],index:number,direction:-1|1) {
+  const result=[...list];
+  [result[index],result[index+direction]]=[result[index+direction],result[index]];
+  return result;
+}
+
+export default function DocumentStudio({items,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved}:{
+  items:Experience[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
+  initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;
+}) {
+  const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??"resume");
+  const [selected,setSelected]=useState(initialDocument?.version.id??saved[0].id);
+  const [template,setTemplate]=useState<TemplateKey>(initialDocument?.template??"classic");
+  const [documentId]=useState(()=>initialDocument?.id??crypto.randomUUID());
+  const [documentTitle,setDocumentTitle]=useState(initialDocument?.title??"");
+  const [profileAsOf]=useState(()=>initialDocument?.profileAsOf||new Date().toISOString());
+  const [outputs,setOutputs]=useState<DocumentOutput[]>([]);
+  const [loaded,setLoaded]=useState(!!initialDocument);
+  const [profile,setProfile]=useState<ResumeProfile|null>(initialDocument?.profile??null);
+  const [profileError,setProfileError]=useState(false);
+  const [draft,setDraft]=useState<DocumentOutput|null>(null);
+  const [reviewed,setReviewed]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [pdfBusy,setPdfBusy]=useState(false);
+  const paperRef=useRef<HTMLDivElement>(null);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const editorRef=useRef<HTMLFormElement>(null);
+  const previewRef=useRef<HTMLDivElement>(null);
+  const editing=!!draft;
+  const started=useRef(false);
+  const editBaseline=useRef({title:documentTitle,template});
+  useEffect(()=>{
+    onEditingChange(editing);
+    return ()=>onEditingChange(false);
+  },[editing,onEditingChange]);
+  useEffect(()=>{
+    if(editing)(reviewed?previewRef.current:editorRef.current)?.scrollIntoView({block:"start"});
+  },[editing,reviewed]);
+  const base=initialDocument?.version??saved.find(version=>version.id===selected)??saved[0];
+  const existing=initialDocument?.output??outputs.find(output=>output.kind===kind&&output.versionId===base.id);
+  const current=applyDocumentOutput(base,draft??existing);
+  const common=kind==="resume"&&profile?.revision?profile:null;
+  const answers=draft?.essayAnswers??documentAnswers(existing);
+  const changedSources=answers.flatMap(answer=>answer.sources).filter(source=>resolveEssaySource(source,items).status!=="same").length;
+  const name=common?.name??current.name;
+  const liveTechById=new Map(items.map(item=>[item.id,item.tech]));
+  const snapshots=initialDocument?.experiences.map(item=>({
+    ...item,tech:item.tech??liveTechById.get(item.id)??[],
+  }))??resolveDocument(current,items).flatMap(([,entries])=>entries.map(item=>({
+    id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,sentence:documentSentence(current,item),tech:item.tech,
+  })));
+  const projects=paperProjects(current.experienceIds,snapshots);
+  const count=projects.reduce((total,[,entries])=>total+entries.length,0);
+
+  useEffect(()=>{
+    if(initialDocument)return;
+    const controller=new AbortController();
+    fetch("/api/document-outputs",{cache:"no-store",signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok)throw Error();
+        return documentOutput.array().parse(await response.json());
+      })
+      .then(result=>{setOutputs(result);setLoaded(true);})
+      .catch(()=>{if(!controller.signal.aborted)setError("저장한 출력 설정을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");});
+    return ()=>controller.abort();
+  },[]);
+
+  useEffect(()=>{
+    if(initialDocument)return;
+    const controller=new AbortController();
+    fetch("/api/resume-profile",{cache:"no-store",signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok)throw Error();
+        return resumeProfile.parse(await response.json());
+      })
+      .then(value=>{if(!controller.signal.aborted)setProfile(value);})
+      .catch(()=>{if(!controller.signal.aborted)setProfileError(true);});
+    return ()=>controller.abort();
+  },[]);
+
+  function editOutput() {
+    editBaseline.current={title:documentTitle,template};
+    const {name,headline,summary,company,employment,contact,experienceIds}=current;
+    setDraft({kind,versionId:base.id,name,headline,summary,company,employment,contact,
+      experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0});
+    if(!documentTitle.trim())setDocumentTitle((base.title+" "+documentKinds[kind]).slice(0,100));
+    setReviewed(false);setNotice("");setError("");
+  }
+  function update<K extends keyof DocumentOutput>(key:K,value:DocumentOutput[K]) {
+    setDraft(previous=>previous&&{...previous,[key]:value});
+  }
+  function review(event:FormEvent) {
+    event.preventDefault();
+    const exceeded=draft?.essayAnswers?.find(answer=>answer.characterLimit>0&&Array.from(answer.text).length>answer.characterLimit);
+    if(exceeded){setError("‘"+exceeded.question+"’의 글자 수 제한을 확인해 주세요.");return;}
+    const parsed=documentOutput.safeParse(draft);
+    if(!parsed.success||!documentTitle.trim()){setError("문서명과 문항·답변 입력값을 확인해 주세요.");return;}
+    setDraft(parsed.data);setReviewed(true);setError("");
+  }
+  async function saveOutput() {
+    if(!draft||!reviewed||busy)return;
+    setBusy(true);setError("");
+    try{
+      const experienceIds=projects.flatMap(([,entries])=>entries.map(item=>item.id));
+      const document=savedDocumentData.parse({
+        id:documentId,title:documentTitle,version:{...current,experienceIds},
+        output:{...draft,experienceIds},template,profile:common,profileAsOf,experiences:projects.flatMap(([,entries])=>entries),
+        revision:initialDocument?.revision??0,createdAt:initialDocument?.createdAt??"",updatedAt:initialDocument?.updatedAt??"",
+      });
+      const response=await fetch("/api/saved-documents",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(document)});
+      const data=await response.json();
+      if(!response.ok)throw Error((data as {error?:string}).error??"문서를 저장하지 못했습니다.");
+      const output=savedDocumentData.parse(data);
+      setDraft(null);setReviewed(false);onDocumentSaved(output);
+    } catch(err){setError(err instanceof Error?err.message:"문서를 저장하지 못했습니다.");}
+    finally{setBusy(false);}
+  }
+  function cancelEdit() {
+    setDocumentTitle(editBaseline.current.title);setTemplate(editBaseline.current.template);
+    setDraft(null);setReviewed(false);setError("");
+  }
+  function moveProject(index:number,direction:-1|1) {
+    update("experienceIds",moved(projects,index,direction).flatMap(([,entries])=>entries.map(item=>item.id)));
+  }
+  function moveExperience(project:string,index:number,direction:-1|1) {
+    update("experienceIds",projects.flatMap(([key,entries])=>(key===project?moved(entries,index,direction):entries).map(item=>item.id)));
+  }
+
+  const exportTitle=[name,documentKinds[kind],documentTitle.trim()||current.title].join(" - ");
+  const availableForOutput=ready&&loaded&&!!count&&(kind!=="resume"||!!profile||!!initialDocument);
+  const exportDisabled=!availableForOutput||!!(draft&&!reviewed);
+  useEffect(()=>{
+    if(startEditing&&availableForOutput&&!started.current){started.current=true;editOutput();}
+  },[startEditing,availableForOutput]);
+  function print() {
+    const article=paperRef.current?.querySelector<HTMLElement>(".print-document");
+    if(!article)return;
+    setError("");
+    if(!openDocumentPrint(article,exportTitle))setError("인쇄 탭이 차단됐어요. 브라우저에서 팝업을 허용하거나 이 화면에서 Ctrl+P를 눌러 주세요.");
+  }
+  async function savePdf() {
+    const article=paperRef.current?.querySelector<HTMLElement>(".print-document");
+    if(!article||pdfBusy)return;
+    setPdfBusy(true);setError("");
+    try{
+      const {downloadDocumentPdf}=await import("./document-export");
+      await downloadDocumentPdf(article,template,exportTitle);
+    }catch(err){
+      setError(err instanceof Error?err.message:"PDF를 만들지 못했습니다.");
+    }finally{setPdfBusy(false);}
+  }
+
+  return <section className="document-studio">
+    <div className="studio-grid">
+      <aside className="panel studio-controls">
+        <div className="studio-block"><h2><FileText size={17}/> 문서 설정</h2>
+          <div className="studio-kind" aria-label="문서 종류">{Object.entries(documentKinds).map(([key,label])=>
+            <button key={key} type="button" className={kind===key?"active":""} aria-pressed={kind===key} disabled={!!draft||!!initialDocument}
+              onClick={()=>{setKind(key as DocumentKind);setNotice("");}}>{label}</button>)}</div>
+          <label className="field"><span>문서 버전</span><select value={current.id} disabled={!!draft||!!initialDocument} onChange={event=>{setSelected(event.target.value);setNotice("");}}>
+            {initialDocument&&!saved.some(version=>version.id===initialDocument.version.id)&&<option value={initialDocument.version.id}>{initialDocument.version.title} · 저장 당시 버전</option>}
+            {saved.map(v=><option value={v.id} key={v.id}>{v.title}</option>)}
+          </select></label>
+          <button className="quiet" disabled={!!draft} onClick={onManage}>이력서 비교에서 버전·공통 정보 관리</button>
+          {kind==="resume"&&<p className="studio-hint">이름, 연락처, 경력, 학력과 자격·어학·수상은 저장한 이력서 공통 정보에서 가져옵니다.</p>}
+          {initialDocument&&<p className="studio-hint">이 문서는 저장 당시의 경험과 공통 정보를 사용합니다. 기술 정보가 없던 문서는 연결된 경험의 기술을 가져옵니다.</p>}
+        </div>
+        <div className="studio-block"><h2><Layers3 size={17}/> 기본 템플릿</h2>
+          <div className="template-list">{templates.map(t=><button type="button" key={t.key} className={template===t.key?"active":""}
+            aria-pressed={template===t.key} disabled={busy} onClick={()=>{if(initialDocument&&!draft)editOutput();setTemplate(t.key);}}>
+            <span className={`template-swatch ${t.key}`} aria-hidden="true"><i/><i/><i/><i/></span>
+            <span><strong>{t.name}</strong><small>{t.description}</small></span>{template===t.key&&<Check size={15}/>}
+          </button>)}</div>
+        </div>
+        <div className="studio-block studio-export">
+          <div className="studio-export-actions">
+            <button className="outline" onClick={print} disabled={exportDisabled}><Printer size={16}/> 인쇄</button>
+            <button className="primary" onClick={savePdf} disabled={exportDisabled||pdfBusy}><Download size={16}/> {pdfBusy?"PDF 만드는 중…":"PDF 저장"}</button>
+          </div>
+          <p>인쇄는 전용 탭에서 열고, PDF는 파일로 저장합니다.</p>
+        </div>
+      </aside>
+      <div className="studio-work">
+        {error&&<p className="alert" role="alert">{error}</p>}
+        {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
+        {notice&&<p className="output-notice" role="status"><Check size={16}/> {notice}</p>}
+        {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본이 바뀌었거나 확인이 필요합니다. 문서 편집에서 가져온 내용과 비교할 수 있어요.</p>}
+        {draft&&!reviewed&&<form className="panel output-editor" ref={editorRef} onSubmit={review}>
+          <h2>문서 정보와 출력 순서</h2>
+          <p>이 문서의 정보와 출력 순서를 편집합니다.</p>
+          <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
+          <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
+            <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
+          </label>)}</div>
+          <label className="field"><span>경력 요약</span><textarea rows={3} maxLength={1600} value={draft.summary} onChange={event=>update("summary",event.target.value)}/></label>
+          <div className="output-order-title"><h3>출력 순서</h3><button className="quiet" type="button" onClick={()=>update("experienceIds",base.experienceIds)}>기본 순서</button></div>
+          <ol className="output-order">{projects.map(([project,entries],projectIndex)=><li key={project}>
+            <div className="output-order-row"><strong>{project}</strong>
+              <button className="icon" type="button" aria-label={project+" 위로"} disabled={projectIndex===0} onClick={()=>moveProject(projectIndex,-1)}><ArrowUp size={15}/></button>
+              <button className="icon" type="button" aria-label={project+" 아래로"} disabled={projectIndex===projects.length-1} onClick={()=>moveProject(projectIndex,1)}><ArrowDown size={15}/></button>
+            </div>
+            <ol>{entries.map((item,index)=><li key={item.id} className="output-order-row"><span>{item.title}</span>
+              {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(project,index,-1)}><ArrowUp size={15}/></button>
+                <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(project,index,1)}><ArrowDown size={15}/></button></>}
+            </li>)}</ol>
+          </li>)}</ol>
+          {kind==="resume"&&<DocumentEssayEditor answers={draft.essayAnswers??[]} items={items} includedIds={draft.experienceIds}
+            onChange={value=>update("essayAnswers",value)}/>}
+          <div className="studio-actions"><button type="button" className="outline" onClick={cancelEdit}>취소</button>
+            <button type="submit" className="primary">저장 전 미리보기</button></div>
+        </form>}
+        <div className="studio-previewbar" ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{initialDocument?" · 저장한 내용":""}</small></div>
+          {!draft&&<button className="outline" disabled={!availableForOutput} onClick={editOutput}><Pencil size={15}/> 문서 편집</button>}
+          {reviewed&&<div className="studio-actions"><button className="outline" disabled={busy} onClick={()=>setReviewed(false)}>편집으로</button>
+            <button className="outline" disabled={busy} onClick={cancelEdit}>취소</button>
+            <button className="primary" disabled={busy} onClick={saveOutput}><Check size={16}/>{busy?"저장 중":"문서 저장"}</button></div>}
+        </div>
+        <div className="studio-paper-area" ref={paperRef}>
+          <DocumentPaper version={current} kind={kind} template={template} projects={projects} common={common} profileAsOf={profileAsOf} answers={answers}/>
+        </div>
+      </div>
+    </div>
+  </section>;
+}
+
+function DocumentPaper({version,kind,template,projects,common,profileAsOf,answers}:{
+  version:DocumentVersion;kind:DocumentKind;template:TemplateKey;projects:PaperProjects;
+  common:ResumeProfile|null;profileAsOf:string;answers:EssayAnswer[];
+}) {
+  const contacts=(common?[common.email,common.phone,common.portfolio]:[version.contact]).filter(Boolean);
+  const isResume=kind==="resume";
+  const isDeveloper=template==="project";
+  const compact=isResume&&!isDeveloper;
+  const skills=isResume?documentSkills(projects.flatMap(([,entries])=>entries)):[];
+  const overview=version.summary&&<section className="doc-section doc-summary">
+    <h3>{template==="modern"?"간단 소개":"경력 요약"}</h3><p>{version.summary}</p>
+  </section>;
+  const skillSection=skills.length>0&&<section className="doc-section doc-skills">
+    <h3>{isDeveloper?"기술 스택":"보유 기술"}</h3><SkillTags skills={skills}/>
+  </section>;
+  const employment=common?.careers.length?<EmploymentSection profile={common} asOf={profileAsOf}/>:
+    (version.company||version.employment)&&<section className="doc-section">
+      <h3>경력 사항</h3>
+      <p className="doc-company"><strong>{version.company}</strong><span>{version.employment}</span></p>
+    </section>;
+  return <article className={`print-document template-${template} paper-${kind}`} aria-label={`${documentKinds[kind]} 미리보기`}>
+    <header className="doc-header">
+      <div className="doc-kicker">{documentKinds[kind]}</div>
+      <h2>{common?.name??version.name}</h2>
+      {version.headline&&<p>{version.headline}</p>}
+      {contacts.length>0&&<small className="doc-contacts">{contacts.map((contact,index)=><span key={index}>{contact}</span>)}</small>}
+    </header>
+    <div className="doc-body">
+      {overview}
+      {skillSection}
+      {(isResume||!isDeveloper)&&employment}
+      {common&&<ResumeCredentials profile={common}/>}
+      <section className="doc-section">
+        <h3>{compact?"주요 프로젝트":"프로젝트별 수행 내용"}</h3>
+        {projects.map(([project,entries],index)=>{
+          const periods=[...new Set(entries.map(item=>item.period.split("\n")[0]).filter(Boolean))];
+          const groupPeriod=compact||periods.length===1?periods.join(" · "):"";
+          return <section className="doc-project" key={project}>
+            <div className={template==="scan"?"doc-scan-project-head":"doc-project-head"}>
+              {template==="scan"&&<span className="doc-scan-number" aria-hidden="true">{String(index+1).padStart(2,"0")}</span>}
+              <div className="doc-project-meta"><h4>{project}</h4>
+                {groupPeriod&&<p className="doc-period">{groupPeriod}</p>}
+              </div>
+            </div>
+            {compact?
+              <ul className="doc-bullets">{entries.map(item=><li key={item.id}>{item.sentence}</li>)}</ul>
+            :<>
+              <SkillTags skills={documentSkills(entries)} label="프로젝트 사용 기술"/>
+              {entries.map(item=>{
+                const sentence=item.sentence;
+                const action=item.action.trim();
+                const showAction=action&&action.replace(/[.。]$/,"")!==sentence.trim().replace(/[.。]$/,"");
+                return <div className="doc-entry" key={item.id}>
+                  <div className="doc-entry-title"><strong>{item.title}</strong>{item.period&&!groupPeriod&&<small>{item.period.split("\n")[0]}</small>}</div>
+                  <p className="doc-entry-summary">{sentence}</p>
+                  {(showAction||item.result)&&<dl className="doc-entry-details">
+                    {showAction&&<div><dt>수행 내용</dt><dd>{action}</dd></div>}
+                    {item.result&&<div><dt>결과</dt><dd>{item.result}</dd></div>}
+                  </dl>}
+                </div>;
+              })}
+            </>}
+          </section>;
+        })}
+        {!projects.length&&<p>문서에 포함할 경험을 선택해 주세요.</p>}
+      </section>
+      {!isResume&&isDeveloper&&employment}
+      {isResume&&<section className={`doc-section${answers.some(answer=>answer.text.trim())?"":" doc-empty-section"}`}><h3>자기소개서</h3>
+        {answers.filter(answer=>answer.text.trim()).map(answer=><div className="doc-essay-answer" key={answer.id}>
+          <h4>{answer.question}</h4><p>{answer.text}</p>
+        </div>)}
+        {!answers.some(answer=>answer.text.trim())&&<p>문서 편집에서 경험 일화를 가져오거나 자기소개서를 작성할 수 있어요.</p>}
+      </section>}
+    </div>
+  </article>;
+}
+
+function documentSkills(entries:PaperExperience[]) {
+  return [...new Set(entries.flatMap(item=>item.tech??[]))];
+}
+
+function SkillTags({skills,label}:{skills:string[];label?:string}) {
+  if(!skills.length)return null;
+  return <ul className="doc-skill-tags" role="list" aria-label={label}>
+    {skills.map(skill=><li key={skill}>{skill}</li>)}
+  </ul>;
+}
+
+function EmploymentSection({profile,asOf}:{profile:ResumeProfile;asOf:string}){
+  const careers=[...profile.careers].sort((a,b)=>Number(b.current)-Number(a.current)||b.start.localeCompare(a.start));
+  const totalCareer=profileCareerDuration(careers,new Date(asOf));
+  return <section className="doc-section doc-employment">
+      <h3>경력 사항</h3>
+      {totalCareer&&<p className="doc-total-career"><strong>총 경력</strong> {totalCareer}</p>}
+      {careers.map((career,index)=><div className="doc-career" key={index}>
+        <p className="doc-company"><strong>{career.company}</strong><span>{profileCareerPeriod(career)}{career.current?" · 재직 중":""}</span></p>
+        {(career.position||career.role)&&<p>{[career.position,career.role].filter(Boolean).join(" · ")}</p>}
+        {career.responsibilities&&<p>{career.responsibilities}</p>}
+      </div>)}
+    </section>;
+}
+
+function ResumeCredentials({profile}:{profile:ResumeProfile}){
+  const education=[profile.education.school,profile.education.major,profile.education.gpa&&"학점 "+profile.education.gpa].filter(Boolean).join(" · ");
+  return <>
+    {education&&<section className="doc-section"><h3>최종학력</h3><p>{education}</p></section>}
+    {([{title:"자격",entries:profile.certificates.map(entry=>[entry.name,entry.issuer,profileMonth(entry.earned)])},
+       {title:"어학",entries:profile.languages.map(entry=>[entry.language,entry.test,entry.score,profileMonth(entry.earned)])},
+       {title:"수상",entries:profile.awards.map(entry=>[entry.name,entry.issuer,profileMonth(entry.earned)])}])
+      .filter(section=>section.entries.length>0).map(section=><section className="doc-section" key={section.title}>
+        <h3>{section.title}</h3>
+        {section.entries.map((entry,index)=><p key={index}>{entry.filter(Boolean).join(" · ")}</p>)}
+      </section>)}
+  </>;
+}
