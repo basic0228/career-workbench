@@ -7,6 +7,7 @@ import VersionEditor from "./version-editor";
 import ResumeProfileCard from "./resume-profile";
 import ProjectGroupEditor from "./project-group-editor";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
+import EvidenceDraft from "./evidence-draft";
 import ExperienceIntake from "./experience-intake";
 import EssayGuide from "./essay-guide";
 import AccountMenu, { type WorkbenchAccount } from "./account-menu";
@@ -520,6 +521,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
             placeholder="검토 버튼을 눌러 보강할 내용을 제안받으세요."
             onChange={e=>set("improve",e.target.value)}/>
           {geminiAvailable&&<small id="gemini-review-note">Gemini 검토를 선택하면 입력한 경험 설명이 Google로 전송됩니다.</small>}
+          <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review/>
           {(checking||checkMessage)&&<small className="evidence-review-status" role="status">{checking?"검토 중…":checkMessage}</small>}
         </div>
 
@@ -545,6 +547,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
               <button type="button" className="icon" aria-label={`${index+1}번 링크 제거`} onClick={remove}><X size={16}/></button>
             </div>;
           })}</div>
+          <EvidenceDraft draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
         </div>
       </section>
       <div className="editor-draft-heading"><h3>이력서 문장과 버전</h3>

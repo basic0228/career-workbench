@@ -39,6 +39,7 @@ function* sheetLines(files:Record<string,Uint8Array>){
   }
   for(const path of Object.keys(files).filter(name=>/^xl\/worksheets\/[^/]+\.xml$/.test(name))){
     const name=names.get(path)??path.split("/").at(-1);
+    if(/^(접속정보|계정정보|비밀번호|credentials|passwords?)$/i.test(name?.replace(/\s/g,"")??""))continue;
     for(const [index,row] of nodes(parseXml(files[path]),"row").entries()){
       const cells=nodes(row,"c").map(cell=>{
         const type=cell.getAttribute("t"),value=text(cell,"v");

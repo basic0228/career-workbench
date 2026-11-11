@@ -6,6 +6,7 @@ import {
   intakeAccept,intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeExtension,intakeFileCount,
   intakeRefinement,makeIntakeDraft,type IntakeCandidate,type IntakeTechnology,type IntakeTurn,
 } from "../data/experience-intake";
+import {prepareIntakeFiles} from "./intake-files";
 import type {Experience} from "../data/model";
 import "./experience-intake.css";
 
@@ -87,22 +88,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
   async function analyze(){
     if(!files.length||!canAnalyze)return;
     await run("자료를 분석하는 중…",async signal=>{
-      const form=new FormData();
-      const metadata:Array<{name:string;truncated:boolean}>=[];
-      for(const file of files){
-        if(intakeBinaryTypes[intakeExtension(file.name)]){
-          form.append("file",file);
-          metadata.push({name:file.name,truncated:false});
-          continue;
-        }
-        let extracted;
-        try{extracted=await (await import("./intake-office")).extractIntakeText(file);}
-        catch(error){throw Error(file.name+" · "+(error instanceof Error?error.message:"파일을 읽을 수 없어요."));}
-        if(!extracted.text)throw Error(file.name+"에서 텍스트를 읽을 수 없어요. PDF로 내보내 다시 올려 주세요.");
-        form.append("file",extracted.text);
-        metadata.push({name:file.name,truncated:extracted.truncated});
-      }
-      form.append("metadata",JSON.stringify(metadata));
+      const {form,metadata}=await prepareIntakeFiles(files);
       const result=intakeAnalysis.parse(await send(form,signal));
       const clipped=metadata.filter(file=>file.truncated).map(file=>file.name);
       setSummary([result.message,clipped.length?"일부만 분석한 자료: "+clipped.join(", "):""].filter(Boolean).join("\n"));

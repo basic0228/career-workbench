@@ -20,12 +20,24 @@ export const intakeFields=z.object({
   background:paragraph,requirements:paragraph,problem:paragraph,action:paragraph,
   result:paragraph,resume:paragraph,improve:paragraph,question:brief,
 });
+export const evidenceDraftFields=intakeFields.omit({tech:true,improve:true,question:true}).extend({title:brief});
+export const evidenceDraftContext=z.object({
+  mode:z.enum(["draft","review"]),
+  fields:evidenceDraftFields,
+  location:paragraph,
+  references:z.array(brief).max(20),
+});
 export const intakeSource=z.object({
   file:z.number().int().min(0).max(intakeFileCount-1),
   position:brief,excerpt:brief,
 });
 export const intakeCandidate=intakeFields.extend({sources:z.array(intakeSource).min(1).max(8)});
 export const intakeAnalysis=z.object({message:paragraph,candidates:z.array(intakeCandidate).max(5)});
+export const evidenceDraftResult=z.object({
+  message:paragraph,
+  candidate:intakeCandidate.nullable(),
+  improvements:z.array(brief.min(1)).max(5),
+});
 export const intakeTurn=z.object({question:brief,answer:z.string().trim().min(1).max(1800)});
 export const intakeRefinement=z.object({message:paragraph,candidate:intakeFields});
 export type IntakeCandidate=z.infer<typeof intakeCandidate>;

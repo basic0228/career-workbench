@@ -4,7 +4,7 @@ import {getWorkbenchUser} from "../../workbench-auth";
 import {jobRoleGuidance} from "../../../data/job-role";
 import {technologies} from "../../../data/model";
 import {
-  intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeCandidate,intakeExtension,intakeFileCount,
+  evidenceDraftContext,evidenceDraftResult,intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeCandidate,intakeExtension,intakeFileCount,
   intakeFields,intakeOfficeTypes,intakeRefinement,intakeTextLimit,intakeTextTypes,intakeTurn,
 } from "../../../data/experience-intake";
 
@@ -28,11 +28,15 @@ const draftProperties=Object.fromEntries(intakeFields.keyof().options.map(field=
   field,field==="tech"?{type:"array",items:{type:"string",enum:technologies}}:stringSchema,
 ]));
 const sourceSchema=objectSchema({file:{type:"integer"},position:stringSchema,excerpt:stringSchema});
+const candidateSchema=objectSchema({...draftProperties,sources:{type:"array",items:sourceSchema}});
 const formats={
+  evidence_draft:objectSchema({
+    message:stringSchema,
+    candidate:{anyOf:[candidateSchema,{type:"null"}]},
+    improvements:{type:"array",items:stringSchema},
+  }),
   experience_analysis:objectSchema({
-    message:stringSchema,candidates:{type:"array",items:objectSchema({
-      ...draftProperties,sources:{type:"array",items:sourceSchema},
-    })},
+    message:stringSchema,candidates:{type:"array",items:candidateSchema},
   }),
   experience_refinement:objectSchema({message:stringSchema,candidate:objectSchema(draftProperties)}),
 };
@@ -96,6 +100,22 @@ async function analyzeWithOpenAI(key:string,instructions:string,content:Part[],f
   catch{throw new AnalysisError("분석 결과를 읽을 수 없어요. 자료를 나눠 다시 시도해 주세요.");}
 }
 
+async function draftFromEvidence(key:string,roleGuide:string,context:z.infer<typeof evidenceDraftContext>,parts:Part[],fileCount:number){
+  const output=await analyzeWithOpenAI(key,[
+    boundary,fieldGuide,roleGuide,
+    "경험 편집기에서 쓰는 결과다. 사용자가 입력한 내용은 맥락이며, 파일에 있는 사실과 구분한다. 링크 제목과 근거 위치만으로 문서를 확인했다고 판단하지 않는다.",
+    "draft 모드: 현재 경험과 관련된 업무 하나만 제안한다. 기존 입력과 상충하는 내용은 보강 항목에서 짚는다. 새 필드는 첨부 파일에 근거할 때만 채운다. 서로 다른 업무를 섞지 않는다. 적합한 근거가 없으면 candidate는 null이다.",
+    "review 모드: candidate는 null로 두고, 입력 내용과 제공된 근거를 대조해 점검한다.",
+    "candidate의 sources는 자료 번호(0부터), 실제 페이지·시트/행·슬라이드·문단, 짧은 원문을 사용한다. 모르는 위치는 비워 둔다. 후보에서 improve와 question은 빈 문자열로 둔다.",
+    "improvements는 0~5개, 각 300자 이하의 보강 제안이다. 비어 있거나 근거가 부족한 개인 기여, 수치, 결과, 기간을 우선한다. 확인이 필요한 항목은 '확인 필요'를 표시하고 어떤 자료에서 무엇을 확인할지 한 문장으로 제안한다.",
+    "접속 정보, 계정 정보, 비밀번호, API 키 같은 값은 출력하지 않는다.",
+  ].join("\n"),[inputText(JSON.stringify(context)),...parts],"evidence_draft");
+  const result=evidenceDraftResult.safeParse(output);
+  if(!result.success||result.data.candidate?.sources.some(source=>source.file>=fileCount))
+    return fail("근거가 연결된 제안을 읽을 수 없어요. 자료를 나눠 다시 시도해 주세요.",502);
+  return reply(result.data);
+}
+
 export async function GET(){
   const user=await getWorkbenchUser();
   if(!user)return fail("작업실에 로그인해 주세요.",401);
@@ -118,6 +138,11 @@ export async function POST(request:Request){
       let value:unknown;
       try{value=JSON.parse(new TextDecoder().decode(bytes));}
       catch{return fail("대화 내용을 확인해 주세요.",400);}
+      const context=evidenceDraftContext.safeParse(value);
+      if(context.success&&context.data.mode==="review"){
+        if(!Object.values(context.data.fields).some(Boolean))return fail("검토할 경험 내용을 먼저 입력해 주세요.",400);
+        return await draftFromEvidence(key,roleGuide,context.data,[],0);
+      }
       const input=followup.safeParse(value);
       if(!input.success)return fail("후보와 답변을 확인해 주세요.",400);
       const output=await analyzeWithOpenAI(key,[
@@ -130,14 +155,19 @@ export async function POST(request:Request){
     }
 
     if(!type.startsWith("multipart/form-data"))return fail("분석할 파일을 선택해 주세요.",415);
-    const bytes=await boundedBody(request,intakeBytes+5*intakeTextLimit*4+16384);
+    const bytes=await boundedBody(request,intakeBytes+5*intakeTextLimit*4+64000);
     if(!bytes)return fail("자료가 너무 많아요. 파일 합계를 8MB 이내로 줄여 주세요.",413);
     let form:FormData;
     let rawMetadata:unknown;
+    let rawContext:unknown;
     try{
       form=await new Response(bytes,{headers:{"Content-Type":type}}).formData();
       rawMetadata=JSON.parse(String(form.get("metadata")??""));
+      const value=form.get("evidenceContext");
+      rawContext=typeof value==="string"?JSON.parse(value):value;
     }catch{return fail("올린 자료를 읽을 수 없어요.",400);}
+    const context=rawContext!==null?evidenceDraftContext.safeParse(rawContext):null;
+    if(rawContext!==null&&!context?.success)return fail("경험 초안 내용을 확인해 주세요.",400);
     const metadata=fileMetadata.safeParse(rawMetadata);
     const files=form.getAll("file");
     if(!metadata.success||files.length!==metadata.data.length)return fail("올린 자료를 다시 확인해 주세요.",400);
@@ -161,6 +191,7 @@ export async function POST(request:Request){
         parts.push(inputText(entry));
       }else return fail("지원하지 않는 파일 형식이에요.",400);
     }
+    if(context?.success)return await draftFromEvidence(key,roleGuide,context.data,parts,files.length);
     const output=await analyzeWithOpenAI(key,[
       boundary,fieldGuide,roleGuide,
       "이력서에 쓸 만한 구체적 업무 단위별로 최대 5개 후보를 만든다. 여러 문서가 같은 경험을 설명하면 묶는다.",
