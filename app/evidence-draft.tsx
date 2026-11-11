@@ -137,7 +137,7 @@ export default function EvidenceDraft({draft,pendingFiles,setDraft,review,second
   return <div className="evidence-ai">
     <div className="evidence-ai-actions">
       <button className="draft-action" type="button" disabled={busy||!!blocked} aria-describedby={hintId} onClick={run}>
-        <Sparkles size={14}/> {review?"AI 보강 제안":"근거로 초안 채우기"}
+        <Sparkles size={14}/> {review?"AI 보강 제안":"이 경험 초안 채우기"}
       </button>
       {secondaryActions}
     </div>

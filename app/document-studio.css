@@ -230,3 +230,7 @@
 }
 .studio-export-actions{display:flex;gap:6px;flex-wrap:wrap}
 .studio-export-actions button{width:auto;flex:1}
+
+.document-experience-picker{display:flex;align-items:flex-end;gap:8px;margin:8px 0 12px}
+.document-experience-picker .field{flex:1;min-width:0;margin:0}
+.document-experience-picker button{flex-shrink:0}

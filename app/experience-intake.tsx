@@ -129,7 +129,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
   }
 
   return <section className="intake" aria-labelledby="intake-title">
-    <div className="section-head"><div><h1 id="intake-title">자료로 경험 정리</h1>
+    <div className="section-head"><div><h1 id="intake-title">경험 후보 찾기</h1>
       <p>주간보고, 요구사항 추적표, 화면설계서, 일정표에서 경험 후보를 찾아요.</p></div>
     </div>
     <div className="intake-grid">

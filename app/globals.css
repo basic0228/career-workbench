@@ -347,3 +347,24 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
   .experience-step-actions button{font-size:12px;padding-inline:6px}
   .experience-step-actions .primary svg{width:13px}
 }
+
+.experience-recovery{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;margin-bottom:12px;border:1px solid #ded7fc;border-radius:9px;background:#faf8ff;color:var(--muted)}
+.experience-recovery span{min-width:0;overflow-wrap:anywhere}
+.experience-recovery .quiet{min-height:40px;white-space:nowrap}
+.mobile-comparison{display:none}
+@media(max-width:760px){
+  .desktop-comparison{display:none}
+  .mobile-comparison{display:block}
+  .mobile-compare-item{border-top:1px solid var(--line)}
+  .mobile-compare-item summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:54px;padding:9px 13px;cursor:pointer;list-style:none;font-weight:700;overflow-wrap:anywhere}
+  .mobile-compare-item summary::-webkit-details-marker{display:none}
+  .mobile-compare-item summary small{display:block;color:var(--muted);font-weight:400}
+  .mobile-compare-item[open] summary>svg{transform:rotate(90deg)}
+  .mobile-compare-content{padding:0 13px 12px}
+  .mobile-compare-content>.quiet{min-height:36px}
+  .mobile-compare-sentence{padding:8px 0;border-top:1px solid var(--line)}
+  .mobile-compare-sentence>div{display:flex;align-items:center;gap:6px;min-height:32px}
+  .mobile-compare-sentence h3{margin-right:auto;overflow-wrap:anywhere}
+  .mobile-compare-sentence .icon{min-width:40px;min-height:40px}
+  .mobile-compare-sentence p{overflow-wrap:anywhere}
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, Info, ClipboardList, Columns3, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import {z} from "zod";
 import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
 import VersionEditor from "./version-editor";
@@ -20,8 +21,16 @@ import {hasReviewContent,reviewChecklist,reviewSnapshot} from "../data/experienc
 import {projectGroups,type ProjectGroups} from "../data/project-groups";
 import { experience, newExperience, questions, states, technologies, usage, versions, type Experience } from "../data/model";
 
-const tracks = { list:"경험 목록", intake:"자료로 경험 정리", compare:"이력서 비교", essays:"자소서 문항", review:"검증·보강", documents:"문서 만들기" };
+const tracks = { list:"경험 목록", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검증·보강", documents:"문서 만들기" };
 type Track = keyof typeof tracks;
+const recoverableDraft=experience.extend({
+  title:z.string(),group:z.string(),project:z.string(),
+  refs:z.array(z.object({label:z.string(),url:z.string()})).max(20),
+  essays:z.array(experience.shape.essays.element.extend({question:z.string()})).max(20),
+});
+const recoveryData=z.object({draft:recoverableDraft,hadFiles:z.boolean()});
+type Recovery=z.infer<typeof recoveryData>&{files?:File[]};
+
 const navigation = [
   {id:"list",icon:Folder},
   {id:"intake",icon:Sparkles},
@@ -54,8 +63,40 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [detailTab,setDetailTab] = useState("story");
   const [draft,setDraft] = useState<Experience|null>(null);
   const [attachmentDraft,setAttachmentDraft]=useState<{files:File[];onSaved?:()=>void;guided?:boolean}|null>(null);
+  const [recovery,setRecovery]=useState<Recovery|null>(null);
+  const baseline=useRef("");
+  const listPosition=useRef({top:0,left:0});
+  const tableScroll=useRef<HTMLDivElement>(null);
+  const restoreList=useRef(false);
+  const recoveryKey=account?"career-workbench:experience-draft:"+account.email:"";
+  const dirty=!!draft&&(JSON.stringify(draft)!==baseline.current||!!attachmentDraft?.files.length);
+
+  useEffect(()=>{
+    if(!recoveryKey)return;
+    try{
+      const parsed=recoveryData.safeParse(JSON.parse(sessionStorage.getItem(recoveryKey)??"null"));
+      if(parsed.success)setRecovery(parsed.data);
+    }catch{}
+  },[recoveryKey]);
+
+  useEffect(()=>{
+    if(!recoveryKey||!draft||!attachmentDraft?.guided||!dirty)return;
+    try{
+      sessionStorage.setItem(recoveryKey,JSON.stringify({draft,hadFiles:!!attachmentDraft.files.length}));
+    }catch{}
+  },[recoveryKey,draft,attachmentDraft,dirty]);
+
+  useEffect(()=>{
+    if(!dirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
   const uploadedDraftFiles=useRef(new WeakMap<File,Experience["refs"][number]>());
   const [preview,setPreview] = useState(false);
+  const [omitEssays,setOmitEssays]=useState(false);
+  const [openComparisons,setOpenComparisons]=useState<string[]>([]);
+  const [documentDirty,setDocumentDirty]=useState(false);
   const [busy,setBusy] = useState(false);
   const [ready,setReady] = useState(false);
   const [loadError,setLoadError] = useState("");
@@ -131,6 +172,8 @@ export default function Workbench({initial,account,legacyLinks}: {
   const displayed=track==="review"?visible.filter(isPending):visible;
 
   function go(next:Track, nextGroup="", nextCollection="") {
+    if(track==="documents"&&documentDirty&&!window.confirm("문서의 변경사항을 버리고 이동할까요?"))return;
+    setOpenComparisons([]);
     setTrack(next);setGroup(nextGroup);setCollectionId(nextCollection);setSelected("");setQuery("");setStatus("");setQuestion("");setSide(false);
     window.scrollTo(0,0);
   }
@@ -138,11 +181,49 @@ export default function Workbench({initial,account,legacyLinks}: {
     if(collectionId&&!value.groups.some(entry=>entry.id===collectionId))go("list");
     setGroupSettings(value);setGroupEditor(false);notify("프로젝트 그룹 설정을 저장했습니다.");
   }
-  function detail(id:string, tab="story") {setSelected(id);setDetailTab(tab);window.scrollTo(0,0);}
-  function edit(value:Experience) {setDraft(structuredClone(value));setAttachmentDraft(null);setPreview(false);setError("");}
+  useLayoutEffect(()=>{
+    if(selected||!restoreList.current)return;
+    restoreList.current=false;
+    window.scrollTo(0,listPosition.current.top);
+    if(tableScroll.current)tableScroll.current.scrollLeft=listPosition.current.left;
+  },[selected]);
+
+  function detail(id:string, tab="story") {
+    if(!selected)listPosition.current={top:window.scrollY,left:tableScroll.current?.scrollLeft??0};
+    setSelected(id);setDetailTab(tab);window.scrollTo(0,0);
+  }
+  function returnToList(){
+    restoreList.current=true;
+    setSelected("");
+  }
+  function edit(value:Experience) {baseline.current=JSON.stringify(value);setDraft(structuredClone(value));setAttachmentDraft(null);setPreview(false);setError("");}
+  function clearRecovery(){
+    setRecovery(null);
+    if(recoveryKey)try{sessionStorage.removeItem(recoveryKey);}catch{}
+  }
   function startExperience(group=""){
+    if(recovery&&!window.confirm("임시저장한 경험을 지우고 새로 작성할까요?"))return;
+    clearRecovery();
     edit(newExperience(group));
     setAttachmentDraft({files:[],guided:true});
+  }
+  function resumeExperience(){
+    if(!recovery)return;
+    edit(recovery.draft);
+    baseline.current="";
+    setAttachmentDraft({files:recovery.files??[],guided:true});
+    if(recovery.hadFiles&&!recovery.files?.length)
+      notify("임시저장한 내용을 열었어요. 새로 선택했던 파일은 다시 첨부해 주세요.","info");
+  }
+  function closeExperience(){
+    if(!draft||busy)return;
+    if(dirty){
+      if(attachmentDraft?.guided){
+        if(!window.confirm("작성한 내용을 임시저장하고 닫을까요?"))return;
+        setRecovery({draft,hadFiles:!!attachmentDraft.files.length,files:attachmentDraft.files});
+      }else if(!window.confirm("저장하지 않은 변경사항을 버릴까요?"))return;
+    }
+    setDraft(null);setAttachmentDraft(null);
   }
   async function copy(value:string) {
     try {await navigator.clipboard.writeText(value);notify("문장을 복사했습니다.");}
@@ -155,7 +236,8 @@ export default function Workbench({initial,account,legacyLinks}: {
     }
     const parsed=experience.safeParse(action==="preview"?draft:{...draft,essays:[]});
     if(!parsed.success){setError("필수 입력값, 글자 수와 근거 링크 형식을 확인해 주세요.");return false;}
-    setDraft(action==="essay"?{...parsed.data,essays:draft.essays}:parsed.data);
+    setDraft(action==="preview"?parsed.data:{...parsed.data,essays:draft.essays});
+    setOmitEssays(action==="skip");
     setError("");setPreview(action!=="essay");
     return true;
   }
@@ -178,11 +260,12 @@ export default function Workbench({initial,account,legacyLinks}: {
         }
         refs.push(ref);
       }
-      const res=await fetch("/api/experiences",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...draft,refs})});
+      const res=await fetch("/api/experiences",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...draft,refs,essays:omitEssays?[]:draft.essays})});
       const response=await res.json();
       if(!res.ok) throw Error((response as {error?:string}).error||"저장하지 못했습니다.");
       const value=experience.parse(response);
       setItems(prev=>prev.some(i=>i.id===value.id)?prev.map(i=>i.id===value.id?value:i):[value,...prev]);
+      if(attachmentDraft?.guided)clearRecovery();
       if(attachmentDraft?.onSaved){attachmentDraft.onSaved();go("list");}
       setAttachmentDraft(null);
       setDraft(null);notify("경험을 저장했습니다.");detail(value.id);
@@ -192,7 +275,7 @@ export default function Workbench({initial,account,legacyLinks}: {
 
   return <div className="shell">
     {side&&<button className="side-screen" aria-label="메뉴 닫기" onClick={()=>setSide(false)}/>}
-    <aside className={`sidebar ${side?"open":""}`}>
+    <aside id="workbench-sidebar" className={`sidebar ${side?"open":""}`}>
       <button className="brand" onClick={()=>go("list")}><span className="brand-icon"><Layers3 size={22}/></span><span>경력 작업실<small>CAREER WORKBENCH</small></span></button>
       <div className="nav-label">작업 공간</div>
       <nav aria-label="작업 공간">{navigation.filter(({id})=>id!=="intake"||!!legacyLinks).map(({id,icon:Icon})=><button key={id} onClick={()=>go(id)} className={track===id&&!group&&!collection?"active":""}><Icon size={18}/>{tracks[id]}{track===id&&!group&&!collection&&<ChevronRight size={15} className="nav-arrow"/>}</button>)}</nav>
@@ -209,18 +292,22 @@ export default function Workbench({initial,account,legacyLinks}: {
       <div className="side-foot"><LockKeyhole size={16}/><span>개인 작업 공간<small>본인만 열람 가능</small></span></div>
     </aside>
     <main className="main">
-      <header className="top"><div className="crumb"><button className="icon mobile-menu" aria-label="메뉴" onClick={()=>setSide(true)}><Menu size={22}/></button><span>작업 공간</span><ChevronRight size={14}/><strong>{item?"경험 상세":collection?.name??tracks[track]}</strong></div>
+      <header className="top"><div className="crumb"><button className="icon mobile-menu" aria-label="메뉴" aria-expanded={side} aria-controls="workbench-sidebar" onClick={()=>setSide(true)}><Menu size={22}/></button><span>작업 공간</span><ChevronRight size={14}/><strong>{item?"경험 상세":collection?.name??tracks[track]}</strong></div>
         <div className="top-actions"><div className="top-private"><LockKeyhole size={14}/> 비공개</div>
           {account&&<AccountMenu account={account}/>}
         </div></header>
       <div className="page">
+      {track==="list"&&recovery&&!draft&&<div className="experience-recovery">
+        <span>임시저장 · <strong>{recovery.draft.title.trim()||"제목 없는 경험"}</strong></span>
+        <button type="button" className="quiet" disabled={!ready} onClick={resumeExperience}>이어서 작성 <ArrowRight size={14}/></button>
+      </div>}
       {loadError&&<p className="alert" role="alert">{loadError}</p>}
       {versionsError&&(track==="compare"||track==="documents")&&<p className="alert" role="alert">{versionsError}</p>}
       {legacyLinks&&<div hidden={track!=="intake"}><ExperienceIntake items={items} ready={ready} active={track==="intake"} onApply={(value,files,onSaved)=>{
         edit(value);setAttachmentDraft({files,onSaved});
       }}/></div>}
-      {track==="intake"?null:track==="documents"?<DocumentManager items={items} ready={ready} versionsReady={versionsReady} saved={savedVersions} onManage={()=>go("compare")}/>:item ? <>
-        <button className="quiet back" onClick={()=>setSelected("")}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
+      {track==="intake"?null:track==="documents"?<DocumentManager items={items} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty} onManage={()=>go("compare")}/>:item ? <>
+        <button className="quiet back" onClick={returnToList}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
         <div className="detail-head"><div><div className="eyebrow">EXPERIENCE / {item.id.length<5?item.id:"NEW"}</div><h1>{item.title}</h1><p>{item.project} <span className="separator">·</span> {item.period||"기간 확인 필요"}</p></div><button className="primary" disabled={!ready} onClick={()=>edit(item)}><Pencil size={16}/> 경험 수정</button></div>
         <div className="details-meta"><Badge value={item.status}/>{item.tech.map(t=><span key={t} className="tag">{t}</span>)}<span>마지막 수정 {item.updated}</span></div>
         <div className="tabbar" aria-label="상세 항목">{[["story","경험과 근거"],["resume","이력서 문장"],["essay","자소서 일화"]].map(([key,label])=><button key={key} className={key===detailTab?"active":""} onClick={()=>setDetailTab(key)}>{label}</button>)}</div>
@@ -274,7 +361,25 @@ export default function Workbench({initial,account,legacyLinks}: {
             <div className="filters"><label className="search"><Search size={17}/><input aria-label="경험 검색" value={query} onChange={e=>setQuery(e.target.value)} placeholder="경험 검색"/></label>
               {track==="essays"?<select aria-label="자소서 문항" value={question} onChange={e=>setQuestion(e.target.value)}><option value="">전체 문항</option>{[...new Set([...questions,...items.flatMap(i=>i.essays.map(e=>e.question))])].map(q=><option key={q}>{q}</option>)}</select>:<select aria-label="검증 상태" value={status} onChange={e=>setStatus(e.target.value)}><option value="">모든 상태</option>{states.map(s=><option key={s}>{s}</option>)}</select>}
             </div></div>
-          <div className="table-scroll" tabIndex={0} aria-label="경험 표">
+          {track==="compare"&&displayed.length>0&&<div className="mobile-comparison">
+            {displayed.map(item=><details className="mobile-compare-item" key={item.id} open={openComparisons.includes(item.id)}
+              onToggle={event=>{
+                const open=event.currentTarget.open;
+                setOpenComparisons(current=>open===current.includes(item.id)?current:open?[...current,item.id]:current.filter(id=>id!==item.id));
+              }}>
+              <summary><span>{item.title}<small>{item.group}</small></span><ChevronRight size={17} aria-hidden="true"/></summary>
+              <div className="mobile-compare-content">
+                <button className="quiet" type="button" onClick={()=>detail(item.id,"resume")}>경험 상세 <ChevronRight size={14}/></button>
+                <MobileSentence title="기본 문장" sentence={item.resume} empty="문장 없음" copy={copy}/>
+                {savedVersions.map(version=>{
+                  const wording=versionWording(version,item);
+                  return <MobileSentence key={version.id} title={version.title} sentence={wording?.[mode]}
+                    empty={!wording?"미포함":mode==="original"?"확인 필요":"문장 없음"} usage={wording?.usage} copy={copy}/>;
+                })}
+              </div>
+            </details>)}
+          </div>}
+          <div className={track==="compare"&&displayed.length?"table-scroll desktop-comparison":"table-scroll"} ref={tableScroll} tabIndex={0} aria-label="경험 표">
           {track==="compare" ? <table className="compare-table" style={{minWidth:375+savedVersions.length*185}}>
             <thead><tr><th>경험</th><th>기본 문장</th>{savedVersions.map(v=><th key={v.id}>{v.title}</th>)}</tr></thead>
             <tbody>{displayed.map(i=><tr key={i.id}>
@@ -302,13 +407,24 @@ export default function Workbench({initial,account,legacyLinks}: {
       <footer>CAREER WORKBENCH <span>·</span> 개인 경력 아카이브</footer>
       </div>
     </main>
-    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={()=>{if(!busy){setDraft(null);setAttachmentDraft(null);}}} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
+    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} omitEssays={omitEssays} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={closeExperience} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
       onRemovePending={file=>setAttachmentDraft(previous=>previous?{...previous,files:previous.files.filter(item=>item!==file)}:null)}/>}
     {versionEditor&&<VersionEditor initial={versionEditor} items={items} versions={savedVersions} onClose={()=>setVersionEditor(null)} onSave={acceptVersion}/>}
     {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
       onClose={()=>setGroupEditor(false)} onSave={acceptProjectGroups}/>}
   </div>;
+}
+
+function MobileSentence({title,sentence,empty,usage,copy}:{
+  title:string;sentence?:string;empty:string;usage?:string|null;copy:(value:string)=>void;
+}){
+  return <section className="mobile-compare-sentence">
+    <div><h3>{title}</h3>{usage&&<Badge value={usage}/>}
+      {sentence&&<button type="button" className="icon" aria-label={title+" 복사"} onClick={()=>copy(sentence)}><Copy size={15}/></button>}
+    </div>
+    <p className="pre">{sentence||empty}</p>
+  </section>;
 }
 
 function Empty({children}:{children:ReactNode}) {return <div className="empty">{children}</div>;}
@@ -374,8 +490,8 @@ const experienceExamples={
   resume:"예: 외부 API 실패 이력과 재처리 흐름을 구현해 운영자가 요청 상태를 확인할 수 있도록 개발.",
 } satisfies Partial<Record<keyof Experience,string>>;
 
-function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,error,groups,experiences,activeVersions,pendingFiles,guided=false,onSelectPending,onRemovePending}:{
-  draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;onReview:(action:"preview"|"essay"|"skip")=>boolean;
+function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSave,busy,error,groups,experiences,activeVersions,pendingFiles,guided=false,onSelectPending,onRemovePending}:{
+  draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;omitEssays:boolean;onReview:(action:"preview"|"essay"|"skip")=>boolean;
   onBack:()=>void;onClose:()=>void;onSave:()=>void;busy:boolean;error:string;groups:string[];experiences:Experience[];activeVersions:DocumentVersion[];
   pendingFiles?:File[];guided?:boolean;onSelectPending:(files:File[])=>void;onRemovePending:(file:File)=>void;
 }) {
@@ -557,7 +673,7 @@ function Editor({draft,setDraft,preview,onReview,onBack,onClose,onSave,busy,erro
       <div><dt>근거 링크</dt><dd>{draft.refs.map(r=>r.label+" · "+r.url).join("\n")||"—"}</dd></div>
       {!!pendingFiles?.length&&<div><dt>함께 저장할 근거 파일</dt><dd>{pendingFiles.map(file=>file.name).join("\n")}</dd></div>}
       {legacyVersions.map(v=><div key={v.key}><dt>{v.title} · {draft.variants[v.key].usage}</dt><dd>재사용 초안 {draft.variants[v.key].draft||"—"}<br/>실제 사용 문구 {draft.variants[v.key].original||"확인 필요"}</dd></div>)}
-      {draft.essays.map((e,i)=><div key={i}><dt>{e.question} · {e.usage}</dt><dd>{e.text||"—"}</dd></div>)}</dl>
+      {!omitEssays&&draft.essays.map((e,i)=><div key={i}><dt>{e.question} · {e.usage}</dt><dd>{e.text||"—"}</dd></div>)}</dl>
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions experience-step-actions">
         <button className="outline" type="button" disabled={busy} onClick={onBack}><ArrowLeft size={16} aria-hidden="true"/> 편집으로</button>

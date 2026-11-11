@@ -3,7 +3,7 @@
 import {useNotify} from "./notifications";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {ArrowDown,ArrowUp,Check,Download,FileText,Layers3,Pencil,Printer} from "lucide-react";
+import {ArrowDown,ArrowUp,Check,Download,FileText,Layers3,Pencil,Plus,Printer,X} from "lucide-react";
 import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolveDocument,templates,type DocumentOutput,type DocumentKind,type DocumentVersion,type TemplateKey} from "../data/documents";
 import type {Experience} from "../data/model";
 import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
@@ -24,9 +24,9 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
-export default function DocumentStudio({items,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved}:{
+export default function DocumentStudio({items,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
   items:Experience[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
-  initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;
+  initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
 }) {
   const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??"resume");
   const [selected,setSelected]=useState(initialDocument?.version.id??saved[0].id);
@@ -40,6 +40,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   const [profileError,setProfileError]=useState(false);
   const [draft,setDraft]=useState<DocumentOutput|null>(null);
   const [reviewed,setReviewed]=useState(false);
+  const [pickExperience,setPickExperience]=useState("");
   const [busy,setBusy]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false);
   const paperRef=useRef<HTMLDivElement>(null);
@@ -49,7 +50,19 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   const previewRef=useRef<HTMLDivElement>(null);
   const editing=!!draft;
   const started=useRef(false);
-  const editBaseline=useRef({title:documentTitle,template});
+  const editBaseline=useRef({title:documentTitle,initialTitle:documentTitle,template,output:""});
+  const dirty=!!draft&&(JSON.stringify(draft)!==editBaseline.current.output
+    ||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
+  useEffect(()=>{
+    onDirtyChange(dirty);
+    return ()=>onDirtyChange(false);
+  },[dirty,onDirtyChange]);
+  useEffect(()=>{
+    if(!dirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
   useEffect(()=>{
     onEditingChange(editing);
     return ()=>onEditingChange(false);
@@ -60,17 +73,23 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   const base=initialDocument?.version??saved.find(version=>version.id===selected)??saved[0];
   const existing=initialDocument?.output??outputs.find(output=>output.kind===kind&&output.versionId===base.id);
   const current=applyDocumentOutput(base,draft??existing);
+  const experienceIds=draft?.experienceIds??current.experienceIds;
   const common=kind==="resume"&&profile?.revision?profile:null;
   const answers=draft?.essayAnswers??documentAnswers(existing);
   const changedSources=answers.flatMap(answer=>answer.sources).filter(source=>resolveEssaySource(source,items).status!=="same").length;
   const name=common?.name??current.name;
   const liveTechById=new Map(items.map(item=>[item.id,item.tech]));
-  const snapshots=initialDocument?.experiences.map(item=>({
+  const savedSnapshots=(initialDocument?.experiences??[]).map(item=>({
     ...item,tech:item.tech??liveTechById.get(item.id)??[],
-  }))??resolveDocument(current,items).flatMap(([,entries])=>entries.map(item=>({
-    id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,sentence:documentSentence(current,item),tech:item.tech,
-  })));
-  const projects=paperProjects(current.experienceIds,snapshots);
+  }));
+  const savedIds=new Set(savedSnapshots.map(item=>item.id));
+  const liveSnapshots=resolveDocument({...current,experienceIds},items).flatMap(([,entries])=>
+    entries.filter(item=>!savedIds.has(item.id)).map(item=>({
+      id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,
+      sentence:documentSentence(current,item),tech:item.tech,
+    })));
+  const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots]);
+  const addableExperiences=items.filter(item=>!experienceIds.includes(item.id));
   const count=projects.reduce((total,[,entries])=>total+entries.length,0);
 
   useEffect(()=>{
@@ -100,11 +119,13 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   },[]);
 
   function editOutput() {
-    editBaseline.current={title:documentTitle,template};
-    const {name,headline,summary,company,employment,contact,experienceIds}=current;
-    setDraft({kind,versionId:base.id,name,headline,summary,company,employment,contact,
-      experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0});
-    if(!documentTitle.trim())setDocumentTitle((base.title+" "+documentKinds[kind]).slice(0,100));
+    const {name,headline,summary,company,employment,contact}=current;
+    const initial:DocumentOutput={kind,versionId:base.id,name,headline,summary,company,employment,contact,
+      experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0};
+    const initialTitle=documentTitle.trim()?documentTitle:(base.title+" "+documentKinds[kind]).slice(0,100);
+    editBaseline.current={title:documentTitle,initialTitle,template,output:JSON.stringify(initial)};
+    setDraft(initial);setPickExperience("");
+    setDocumentTitle(initialTitle);
     setReviewed(false);setError("");
   }
   function update<K extends keyof DocumentOutput>(key:K,value:DocumentOutput[K]) {
@@ -112,6 +133,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   }
   function review(event:FormEvent) {
     event.preventDefault();
+    if(!count){setError("문서에 포함할 경험을 하나 이상 추가해 주세요.");return;}
     const exceeded=draft?.essayAnswers?.find(answer=>answer.characterLimit>0&&Array.from(answer.text).length>answer.characterLimit);
     if(exceeded){setError("‘"+exceeded.question+"’의 글자 수 제한을 확인해 주세요.");return;}
     const parsed=documentOutput.safeParse(draft);
@@ -137,6 +159,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
     finally{setBusy(false);}
   }
   function cancelEdit() {
+    if(dirty&&!window.confirm("문서의 변경사항을 버릴까요?"))return;
     setDocumentTitle(editBaseline.current.title);setTemplate(editBaseline.current.template);
     setDraft(null);setReviewed(false);setError("");
   }
@@ -148,11 +171,12 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
   }
 
   const exportTitle=[name,documentKinds[kind],documentTitle.trim()||current.title].join(" - ");
-  const availableForOutput=ready&&loaded&&!!count&&(kind!=="resume"||!!profile||!!initialDocument);
+  const canEdit=ready&&loaded&&(kind!=="resume"||!!profile||!!initialDocument);
+  const availableForOutput=canEdit&&!!count;
   const exportDisabled=!availableForOutput||!!(draft&&!reviewed);
   useEffect(()=>{
-    if(startEditing&&availableForOutput&&!started.current){started.current=true;editOutput();}
-  },[startEditing,availableForOutput]);
+    if(startEditing&&canEdit&&!started.current){started.current=true;editOutput();}
+  },[startEditing,canEdit]);
   function print() {
     const article=paperRef.current?.querySelector<HTMLElement>(".print-document");
     if(!article)return;
@@ -199,7 +223,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             <button className="outline" onClick={print} disabled={exportDisabled}><Printer size={16}/> 인쇄</button>
             <button className="primary" onClick={savePdf} disabled={exportDisabled||pdfBusy}><Download size={16}/> {pdfBusy?"PDF 만드는 중…":"PDF 저장"}</button>
           </div>
-          {ready&&loaded&&!count&&<p className="studio-hint">문서 버전에 경험을 포함하면 인쇄하거나 PDF로 저장할 수 있어요.</p>}
+          {ready&&loaded&&!count&&<p className="studio-hint">문서 편집에서 경험을 추가하면 출력할 수 있어요.</p>}
         </div>
       </aside>
       <div className="studio-work">
@@ -213,7 +237,19 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
           </label>)}</div>
           <label className="field"><span>경력 요약</span><textarea rows={3} maxLength={1600} value={draft.summary} onChange={event=>update("summary",event.target.value)}/></label>
-          <div className="output-order-title"><h3>출력 순서</h3><button className="quiet" type="button" onClick={()=>update("experienceIds",base.experienceIds)}>기본 순서</button></div>
+          <div className="output-order-title"><h3>출력 순서</h3><button className="quiet" type="button" onClick={()=>update("experienceIds",[...base.experienceIds.filter(id=>experienceIds.includes(id)),...experienceIds.filter(id=>!base.experienceIds.includes(id))])}>기본 순서</button></div>
+          {addableExperiences.length>0&&<div className="document-experience-picker">
+            <label className="field"><span>문서에 포함할 경험</span>
+              <select value={pickExperience} disabled={experienceIds.length>=100} onChange={event=>setPickExperience(event.target.value)}>
+                <option value="">경험 선택</option>
+                {addableExperiences.map(item=><option key={item.id} value={item.id}>{item.project} · {item.title}</option>)}
+              </select>
+            </label>
+            <button className="outline" type="button" disabled={!pickExperience||experienceIds.length>=100} onClick={()=>{
+              update("experienceIds",[...experienceIds,pickExperience]);setPickExperience("");setError("");
+            }}><Plus size={15}/> 추가</button>
+          </div>}
+          {!count&&<p className="studio-hint">{items.length?"경험을 하나 이상 추가해 주세요.":"경험 목록에 기록을 추가한 뒤 문서에 담을 수 있어요."}</p>}
           <ol className="output-order">{projects.map(([project,entries],projectIndex)=><li key={project}>
             <div className="output-order-row"><strong>{project}</strong>
               <button className="icon" type="button" aria-label={project+" 위로"} disabled={projectIndex===0} onClick={()=>moveProject(projectIndex,-1)}><ArrowUp size={15}/></button>
@@ -222,6 +258,8 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             <ol>{entries.map((item,index)=><li key={item.id} className="output-order-row"><span>{item.title}</span>
               {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(project,index,-1)}><ArrowUp size={15}/></button>
                 <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(project,index,1)}><ArrowDown size={15}/></button></>}
+              <button className="icon" type="button" aria-label={item.title+" 문서에서 제외"}
+                onClick={()=>update("experienceIds",experienceIds.filter(id=>id!==item.id))}><X size={15}/></button>
             </li>)}</ol>
           </li>)}</ol>
           {kind==="resume"&&<DocumentEssayEditor answers={draft.essayAnswers??[]} items={items} includedIds={draft.experienceIds}
@@ -230,7 +268,7 @@ export default function DocumentStudio({items,ready,saved,onManage,initialDocume
             <button type="submit" className="primary">저장 전 미리보기</button></div>
         </form>}
         <div className="studio-previewbar" ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{initialDocument?" · 저장한 내용":""}</small></div>
-          {!draft&&<button className="outline" disabled={!availableForOutput} onClick={editOutput}><Pencil size={15}/> 문서 편집</button>}
+          {!draft&&<button className="outline" disabled={!canEdit} onClick={editOutput}><Pencil size={15}/> 문서 편집</button>}
           {reviewed&&<div className="studio-actions"><button className="outline" disabled={busy} onClick={()=>setReviewed(false)}>편집으로</button>
             <button className="outline" disabled={busy} onClick={cancelEdit}>취소</button>
             <button className="primary" disabled={busy} onClick={saveOutput}><Check size={16}/>{busy?"저장 중":"문서 저장"}</button></div>}
