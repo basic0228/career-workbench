@@ -3,6 +3,8 @@ import {newExperience,technologies,type Experience} from "./model";
 
 export const intakeFileCount=5;
 export const intakeBytes=8*1024*1024;
+export const intakeTotalFileCount=30;
+export const intakeTotalBytes=64*1024*1024;
 export const intakeTextLimit=85000;
 export const intakeBinaryTypes:Record<string,string>={
   pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",
@@ -28,7 +30,7 @@ export const evidenceDraftContext=z.object({
   references:z.array(brief).max(20),
 });
 export const intakeSource=z.object({
-  file:z.number().int().min(0).max(intakeFileCount-1),
+  file:z.number().int().min(0).max(intakeTotalFileCount-1),
   position:brief,excerpt:brief,
 });
 export const intakeCandidate=intakeFields.extend({sources:z.array(intakeSource).min(1).max(8)});
@@ -49,6 +51,41 @@ function append(original:string,incoming:string) {
   return [original,incoming].filter(Boolean).join("\n\n");
 }
 
+export function intakeBatches(files:readonly Pick<File,"size">[]){
+  const batches:number[][]=[];
+  let current:number[]=[];
+  let bytes=0;
+  files.forEach((file,index)=>{
+    if(current.length>=intakeFileCount||bytes+file.size>intakeBytes){
+      if(current.length)batches.push(current);
+      current=[];bytes=0;
+    }
+    current.push(index);bytes+=file.size;
+  });
+  if(current.length)batches.push(current);
+  return batches;
+}
+
+const intakeKey=(value:string)=>value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+
+export function sameIntakeExperience(first:IntakeCandidate,second:IntakeCandidate){
+  const project=intakeKey(first.project);
+  return !!project&&project===intakeKey(second.project)&&intakeKey(first.title)===intakeKey(second.title)
+    &&(!first.period||!second.period||intakeKey(first.period)===intakeKey(second.period));
+}
+
+export function mergeIntakeExperience(first:IntakeCandidate,second:IntakeCandidate):IntakeCandidate{
+  const merged={...first,period:first.period||second.period,resume:first.resume||second.resume,
+    question:first.question||second.question,tech:[...new Set([...first.tech,...second.tech])].slice(0,20)};
+  merged.skills=append(first.skills,second.skills).slice(0,300);
+  for(const field of ["background","requirements","problem","action","result","improve"] as const)
+    merged[field]=append(first[field],second[field]).slice(0,1800);
+  merged.sources=[...new Map([...first.sources,...second.sources].map(source=>[
+    JSON.stringify([source.file,source.position,source.excerpt]),source,
+  ])).values()];
+  return merged;
+}
+
 export function makeIntakeDraft(
   candidate:IntakeCandidate, filenames:string[], confirmedTech:IntakeTechnology[], existing?:Experience,
 ) {
@@ -64,7 +101,8 @@ export function makeIntakeDraft(
   draft.resume ||= candidate.resume;
   for(const source of candidate.sources){
     const line=[filenames[source.file],source.position,source.excerpt].filter(Boolean).join(" · ");
-    draft.location=append(draft.location,line);
+    const location=append(draft.location,line);
+    if(location.length<=12000)draft.location=location;
   }
   draft.status="확인 필요";
   return draft;

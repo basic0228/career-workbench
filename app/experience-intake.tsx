@@ -4,7 +4,8 @@ import {useNotify} from "./notifications";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ArrowRight,FileUp,MessageCircle,Sparkles,Trash2} from "lucide-react";
 import {
-  intakeAccept,intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeExtension,intakeFileCount,
+  intakeAccept,intakeAnalysis,intakeBatches,intakeBytes,intakeExtension,intakeTotalBytes,intakeTotalFileCount,
+  mergeIntakeExperience,sameIntakeExperience,
   intakeRefinement,makeIntakeDraft,type IntakeCandidate,type IntakeTechnology,type IntakeTurn,
 } from "../data/experience-intake";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
@@ -18,6 +19,7 @@ type CandidateState={
   candidate:IntakeCandidate; turns:Array<IntakeTurn&{reply:string}>;
   checked:IntakeTechnology[]; saved:boolean;
 };
+type AnalysisFailure={indices:number[];reason:string};
 type BatchRow={index:number;draft:Experience;target:string;error:string};
 const titleKey=(value:string)=>value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 type IntakeProps={
@@ -43,6 +45,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
   const [showLink,setShowLink]=useState(false);
   const [link,setLink]=useState({title:"",url:"",content:""});
   const [summary,setSummary]=useState("");
+  const [failedAnalysis,setFailedAnalysis]=useState<AnalysisFailure[]>([]);
   const [candidates,setCandidates]=useState<CandidateState[]|null>(null);
   const [picked,setPicked]=useState<number[]>([]);
   const [batch,setBatch]=useState<BatchRow[]|null>(null);
@@ -82,8 +85,9 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
       setError("지원 형식을 확인해 주세요. 구형 XLS·HWP 파일은 XLSX 또는 PDF로 내보낸 뒤 올릴 수 있어요.");
       return;
     }
-    if(files.length+selectedFiles.length>intakeFileCount||usedBytes+selectedFiles.reduce((sum,file)=>sum+file.size,0)>intakeBytes){
-      setError("파일은 최대 5개, 합계 8MB까지 올릴 수 있어요.");
+    if(selectedFiles.some(file=>file.size>intakeBytes)){setError("분석할 파일 하나는 8MB까지 사용할 수 있어요.");return;}
+    if(files.length+selectedFiles.length>intakeTotalFileCount||usedBytes+selectedFiles.reduce((sum,file)=>sum+file.size,0)>intakeTotalBytes){
+      setError("자료는 최대 30개, 합계 64MB까지 올릴 수 있어요.");
       return;
     }
     setFiles([...files,...selectedFiles]);
@@ -100,12 +104,13 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
   }
 
   function selectStored(ref:{label:string;url:string}){
-    if(files.length>=intakeFileCount)return false;
+    if(files.length>=intakeTotalFileCount)return false;
     void run("보관함 파일을 불러오는 중…",async signal=>{
       const response=await fetch(ref.url,{signal,cache:"no-store"});
       if(!response.ok)throw Error("보관함 파일을 읽을 수 없어요.");
-      if(usedBytes+Number(response.headers.get("content-length"))>intakeBytes)
-        throw Error("분석 자료는 합계 8MB까지 사용할 수 있어요.");
+      const size=Number(response.headers.get("content-length"));
+      if(size>intakeBytes)throw Error("분석할 파일 하나는 8MB까지 사용할 수 있어요.");
+      if(usedBytes+size>intakeTotalBytes)throw Error("분석 자료는 합계 64MB까지 사용할 수 있어요.");
       const blob=await response.blob();
       if(signal.aborted)return;
       const file=new File([blob],ref.label,{type:blob.type});
@@ -126,22 +131,65 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
     if(!label||!content){setError("자료 이름과 분석할 본문을 입력해 주세요.");return;}
     if(files.some(file=>references.current.get(file)?.url===url.href)){setError("이미 추가한 링크예요.");return;}
     const file=new File([content],label.replace(/[\u0000-\u001f\u007f/\\]/g,"-")+".txt",{type:"text/plain"});
-    if(files.length>=intakeFileCount||usedBytes+file.size>intakeBytes){setError("분석 자료는 최대 5개, 합계 8MB까지 사용할 수 있어요.");return;}
+    if(files.length>=intakeTotalFileCount||usedBytes+file.size>intakeTotalBytes){setError("분석 자료는 최대 30개, 합계 64MB까지 사용할 수 있어요.");return;}
     references.current.set(file,{label,url:url.href});
     selectFiles([file]);setLink({title:"",url:"",content:""});setShowLink(false);
   }
 
-  async function analyze(){
+  async function analyze(retry=false){
     if(!files.length||!canAnalyze)return;
+    const batches=retry?failedAnalysis.map(entry=>entry.indices):intakeBatches(files);
     await run("자료를 분석하는 중…",async signal=>{
-      const {form,metadata}=await prepareIntakeFiles(files);
-      const result=intakeAnalysis.parse(await send(form,signal));
-      const clipped=metadata.filter(file=>file.truncated).map(file=>file.name);
-      setSummary([result.message,clipped.length?"일부만 분석한 자료: "+clipped.join(", "):""].filter(Boolean).join("\n"));
-      if(result.candidates.length)notify(`경험 후보 ${result.candidates.length}개를 찾았어요.`);
-      setPicked([]);setBatch(null);
-      setCandidates(result.candidates.map(candidate=>({candidate,turns:[],checked:[],saved:false})));
-      setSelected(0);setTarget("");setAttach(false);setAnswer("");
+      const failures:AnalysisFailure[]=[];
+      const notes:string[]=[];
+      const collected=retry?[...(candidates??[])]:[];
+      let successful=0;
+      for(const [index,indices] of batches.entries()){
+        if(signal.aborted)return;
+        setBusy(`자료를 분석하는 중… ${index+1}/${batches.length}묶음`);
+        const form=new FormData();
+        const metadata:Array<{name:string;truncated:boolean}>=[];
+        const readable:number[]=[];
+        for(const fileIndex of indices){
+          try{
+            const prepared=await prepareIntakeFiles([files[fileIndex]]);
+            const source=prepared.form.get("file");
+            if(source===null)throw Error("분석할 내용을 읽지 못했어요.");
+            form.append("file",source);
+            metadata.push(prepared.metadata[0]);
+            readable.push(fileIndex);
+          }catch(error){
+            failures.push({indices:[fileIndex],reason:error instanceof Error?error.message:"파일을 읽지 못했어요."});
+          }
+          if(signal.aborted)return;
+        }
+        if(!readable.length)continue;
+        form.append("metadata",JSON.stringify(metadata));
+        try{
+          const result=intakeAnalysis.parse(await send(form,signal));
+          if(result.candidates.some(candidate=>candidate.sources.some(source=>source.file>=readable.length)))
+            throw Error("후보의 근거 자료 번호를 확인할 수 없어요.");
+          const clipped=metadata.filter(file=>file.truncated).map(file=>file.name);
+          if(result.message)notes.push(result.message);
+          if(clipped.length)notes.push("일부만 분석한 자료: "+clipped.join(", "));
+          for(const candidate of result.candidates){
+            const mapped={...candidate,sources:candidate.sources.map(source=>({...source,file:readable[source.file]}))};
+            const match=collected.findIndex(entry=>!entry.saved&&!entry.turns.length&&sameIntakeExperience(entry.candidate,mapped));
+            if(match===-1)collected.push({candidate:mapped,turns:[],checked:[],saved:false});
+            else collected[match]={...collected[match],candidate:mergeIntakeExperience(collected[match].candidate,mapped)};
+          }
+          successful++;
+        }catch(error){
+          if(signal.aborted)return;
+          failures.push({indices:readable,reason:error instanceof Error?error.message:"분석하지 못했어요."});
+        }
+      }
+      if(signal.aborted)return;
+      setFailedAnalysis(failures);
+      setSummary([...new Set([...(retry&&summary?[summary]:[]),...notes])].join("\n"));
+      if(successful&&collected.length)notify(`경험 후보 ${collected.length}개를 모았어요.`);
+      if(!retry){setPicked([]);setBatch(null);setSelected(0);setTarget("");setAttach(false);setAnswer("");}
+      setCandidates(collected);
     });
   }
 
@@ -155,7 +203,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
     const turn={question:current.candidate.question||defaultQuestion,answer:answer.trim()};
     await run("답변을 반영하는 중…",async signal=>{
       const result=intakeRefinement.parse(await send(JSON.stringify({
-        candidate:current.candidate,turns:[...current.turns,turn],
+        candidate:{...current.candidate,sources:current.candidate.sources.slice(0,8)},turns:[...current.turns,turn],
       }),signal,true));
       update(selected,state=>({
         ...state,candidate:{...result.candidate,sources:state.candidate.sources},
@@ -265,7 +313,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             onChange={event=>{selectFiles(Array.from(event.target.files??[]));event.target.value="";}}/>
         </label>}
         {!candidates&&<>
-          <EvidenceFiles selectionOnly disabled={!!busy} full={files.length>=intakeFileCount}
+          <EvidenceFiles selectionOnly disabled={!!busy} full={files.length>=intakeTotalFileCount}
             linked={files.flatMap(file=>references.current.get(file)?.url??[])}
             onAttach={selectStored} onAddLink={()=>setShowLink(previous=>!previous)}/>
           {showLink&&<form onSubmit={addLink}>
@@ -279,7 +327,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             <button type="submit" className="outline" disabled={!!busy}>분석 자료에 추가</button>
           </form>}
         </>}
-        <p className="intake-muted">XLSX, DOCX, PPTX, PDF, 이미지, 텍스트 · 최대 5개, 합계 8MB</p>
+        <p className="intake-muted">XLSX, DOCX, PPTX, PDF, 이미지, 텍스트 · 최대 30개, 합계 64MB · 파일당 8MB</p>
         <ul className="intake-files">{files.map((file,index)=><li key={index}>
           <span>{file.name}<small>{Math.ceil(file.size/1024)} KB</small></span>
           {!candidates&&<button className="icon" type="button" aria-label={file.name+" 제거"} disabled={!!busy}
@@ -309,8 +357,16 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             }}>
               <strong>{state.candidate.title}</strong><small>{state.saved?"저장됨":state.candidate.project||"프로젝트 확인 필요"}</small>
           </button></div>)}</div>
+          {failedAnalysis.length>0&&<div className="intake-analysis-failures">
+            <p className="alert" role="alert">{failedAnalysis.length}묶음을 분석하지 못했어요.</p>
+            <ul>{failedAnalysis.map(entry=><li key={entry.indices[0]}>
+              <strong>{entry.indices.map(index=>files[index].name).join(", ")}</strong><br/>{entry.reason}
+            </li>)}</ul>
+            <button type="button" className="outline" disabled={!!busy||!!batch||!canAnalyze}
+              onClick={()=>void analyze(true)}>실패한 자료만 다시 분석</button>
+          </div>}
           <button type="button" className="quiet" disabled={!!busy} onClick={()=>{
-            setPicked([]);setBatch(null);setCandidates(null);setSummary("");setFiles([]);setError("");setAnswer("");
+            setFailedAnalysis([]);setPicked([]);setBatch(null);setCandidates(null);setSummary("");setFiles([]);setError("");setAnswer("");
           }}>새 자료 분석</button>
         </>}
       </section>
@@ -350,7 +406,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             <button type="button" className="quiet" disabled={!!busy} onClick={()=>{setBatch(null);setError("");}}>후보 목록으로</button>
             <button type="submit" className="primary" disabled={!!busy||!batch.length}>{batch.some(row=>row.error)?"남은 ":"선택한 "}{batch.length}개 저장</button>
           </div>
-        </form>:!current||!candidate?<div className="intake-empty"><MessageCircle size={23}/><p>{candidates?"이 자료에서 경험 후보를 찾지 못했어요.":"파일을 분석하면 경험 후보와 확인할 질문이 여기에 나타나요."}</p></div>:<>
+        </form>:!current||!candidate?<div className="intake-empty"><MessageCircle size={23}/><p>{candidates?(failedAnalysis.length?"분석에 실패한 자료를 다시 시도할 수 있어요.":"이 자료에서 경험 후보를 찾지 못했어요."):"파일을 분석하면 경험 후보와 확인할 질문이 여기에 나타나요."}</p></div>:<>
           <div className="intake-title"><h2>{candidate.title}</h2><p>{[candidate.project,candidate.period].filter(Boolean).join(" · ")}</p></div>
           <dl className="intake-fields">
             {([["핵심 역량",candidate.skills],["배경",candidate.background],["요구사항",candidate.requirements],["문제",candidate.problem],
