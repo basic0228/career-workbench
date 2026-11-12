@@ -187,8 +187,12 @@ export async function POST(request:Request){
           ?{type:"input_file",filename:meta.name,file_data:dataUrl}
           :{type:"input_image",image_url:dataUrl,detail:"high"});
       }else if([...intakeOfficeTypes,...intakeTextTypes].includes(extension)){
-        if(typeof entry!=="string"||!entry.trim()||entry.length>intakeTextLimit)return fail("읽을 수 있는 텍스트가 있는 자료를 올려 주세요.",400);
-        parts.push(inputText(entry));
+        if(typeof entry!=="string")return fail(meta.name+"의 추출 텍스트를 받지 못했어요.",400);
+        // Multipart serialization expands line breaks before the request reaches this endpoint.
+        const text=entry.replace(/\r\n?/g,"\n");
+        if(!text.trim())return fail(meta.name+"에서 읽을 수 있는 텍스트를 찾지 못했어요.",400);
+        if(text.length>intakeTextLimit)return fail(meta.name+"의 텍스트가 너무 길어요. 필요한 부분만 나눠 올려 주세요.",413);
+        parts.push(inputText(text));
       }else return fail("지원하지 않는 파일 형식이에요.",400);
     }
     if(context?.success)return await draftFromEvidence(key,roleGuide,context.data,parts,files.length);
