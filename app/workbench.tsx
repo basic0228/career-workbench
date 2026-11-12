@@ -35,10 +35,10 @@ const recoveryData=z.object({draft:recoverableDraft,hadFiles:z.boolean()});
 type Recovery=z.infer<typeof recoveryData>&{files?:File[]};
 
 const navigation = [
-  {id:"list",icon:Folder},
-  {id:"projects",icon:Code2},
   {id:"intake",icon:Sparkles},
   {id:"review",icon:ClipboardList},
+  {id:"list",icon:Folder},
+  {id:"projects",icon:Code2},
   {id:"compare",icon:Columns3},
   {id:"essays",icon:BookOpen},
   {id:"documents",icon:FileText},
