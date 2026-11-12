@@ -7,6 +7,7 @@ import {
   intakeAccept,intakeAnalysis,intakeBinaryTypes,intakeBytes,intakeExtension,intakeFileCount,
   intakeRefinement,makeIntakeDraft,type IntakeCandidate,type IntakeTechnology,type IntakeTurn,
 } from "../data/experience-intake";
+import EvidenceFiles from "./evidence-files";
 import {prepareIntakeFiles} from "./intake-files";
 import type {Experience} from "../data/model";
 import "./experience-intake.css";
@@ -35,6 +36,9 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
   const notify=useNotify();
   const [availability,setAvailability]=useState<boolean|null>(null);
   const [files,setFiles]=useState<File[]>([]);
+  const references=useRef(new WeakMap<File,{label:string;url:string}>());
+  const [showLink,setShowLink]=useState(false);
+  const [link,setLink]=useState({title:"",url:"",content:""});
   const [summary,setSummary]=useState("");
   const [candidates,setCandidates]=useState<CandidateState[]|null>(null);
   const [selected,setSelected]=useState(0);
@@ -64,7 +68,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
   const canAnalyze=availability===true;
 
   function selectFiles(newFiles:File[]){
-    if(candidates||task.current)return;
+    if(candidates)return;
     const selectedFiles=newFiles.filter(file=>!files.some(existing=>existing.name===file.name&&existing.size===file.size&&existing.lastModified===file.lastModified));
     if(selectedFiles.some(file=>!file.size||file.name.length>200||!intakeAccept.split(",").includes("."+intakeExtension(file.name)))){
       setError("지원 형식을 확인해 주세요. 구형 XLS·HWP 파일은 XLSX 또는 PDF로 내보낸 뒤 올릴 수 있어요.");
@@ -85,6 +89,38 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
     try{await work(controller.signal);}
     catch(error){if(!controller.signal.aborted)setError(error instanceof Error?error.message:"요청을 완료하지 못했어요.");}
     finally{if(task.current===controller){task.current=null;setBusy("");}}
+  }
+
+  function selectStored(ref:{label:string;url:string}){
+    if(files.length>=intakeFileCount)return false;
+    void run("보관함 파일을 불러오는 중…",async signal=>{
+      const response=await fetch(ref.url,{signal,cache:"no-store"});
+      if(!response.ok)throw Error("보관함 파일을 읽을 수 없어요.");
+      if(usedBytes+Number(response.headers.get("content-length"))>intakeBytes)
+        throw Error("분석 자료는 합계 8MB까지 사용할 수 있어요.");
+      const blob=await response.blob();
+      if(signal.aborted)return;
+      const file=new File([blob],ref.label,{type:blob.type});
+      references.current.set(file,ref);
+      selectFiles([file]);
+    });
+    return true;
+  }
+
+  function addLink(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const label=link.title.trim(),content=link.content.trim();
+    let url:URL;
+    try{url=new URL(link.url.trim());}catch{setError("링크 주소를 확인해 주세요.");return;}
+    if(!["https:","http:"].includes(url.protocol)||url.username||url.password||url.href.length>2048){
+      setError("사용할 수 있는 HTTP 또는 HTTPS 링크를 입력해 주세요.");return;
+    }
+    if(!label||!content){setError("자료 이름과 분석할 본문을 입력해 주세요.");return;}
+    if(files.some(file=>references.current.get(file)?.url===url.href)){setError("이미 추가한 링크예요.");return;}
+    const file=new File([content],label.replace(/[\u0000-\u001f\u007f/\\]/g,"-")+".txt",{type:"text/plain"});
+    if(files.length>=intakeFileCount||usedBytes+file.size>intakeBytes){setError("분석 자료는 최대 5개, 합계 8MB까지 사용할 수 있어요.");return;}
+    references.current.set(file,{label,url:url.href});
+    selectFiles([file]);setLink({title:"",url:"",content:""});setShowLink(false);
   }
 
   async function analyze(){
@@ -124,8 +160,15 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
   function reviewDraft(){
     if(!current||!candidate||!ready||current.saved)return;
     const draft=makeIntakeDraft(candidate,files.map(file=>file.name),current.checked,targetItem);
-    if(attach&&draft.refs.length+sourceFiles.length>20){setError("기존 근거와 첨부를 합쳐 20개까지 연결할 수 있어요.");return;}
-    onApply(draft,attach?sourceFiles:[],()=>update(selected,state=>({...state,saved:true})));
+    const refs=new Map(draft.refs.map(ref=>[ref.url,ref]));
+    const newFiles:File[]=[];
+    if(attach)for(const file of sourceFiles){
+      const ref=references.current.get(file);
+      if(ref){if(!refs.has(ref.url))refs.set(ref.url,ref);}
+      else newFiles.push(file);
+    }
+    if(refs.size+newFiles.length>20){setError("기존 근거와 첨부를 합쳐 20개까지 연결할 수 있어요.");return;}
+    onApply({...draft,refs:[...refs.values()]},newFiles,()=>update(selected,state=>({...state,saved:true})));
   }
 
   return <section className="intake" aria-labelledby="intake-title">
@@ -139,6 +182,21 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
           <input type="file" aria-label="분석할 파일" accept={intakeAccept} multiple disabled={!!busy}
             onChange={event=>{selectFiles(Array.from(event.target.files??[]));event.target.value="";}}/>
         </label>}
+        {!candidates&&<>
+          <EvidenceFiles selectionOnly disabled={!!busy} full={files.length>=intakeFileCount}
+            linked={files.flatMap(file=>references.current.get(file)?.url??[])}
+            onAttach={selectStored} onAddLink={()=>setShowLink(previous=>!previous)}/>
+          {showLink&&<form onSubmit={addLink}>
+            <p className="intake-muted">링크에서 분석할 본문을 복사해 붙여넣으세요. 링크는 근거로 연결할 수 있어요.</p>
+            <label className="field"><span>자료 이름</span><input required maxLength={180} value={link.title}
+              onChange={event=>setLink({...link,title:event.target.value})}/></label>
+            <label className="field"><span>링크 주소</span><input required type="url" maxLength={2048} value={link.url}
+              onChange={event=>setLink({...link,url:event.target.value})}/></label>
+            <label className="field"><span>분석할 본문</span><textarea required rows={5} maxLength={100000} value={link.content}
+              onChange={event=>setLink({...link,content:event.target.value})}/></label>
+            <button type="submit" className="outline" disabled={!!busy}>분석 자료에 추가</button>
+          </form>}
+        </>}
         <p className="intake-muted">XLSX, DOCX, PPTX, PDF, 이미지, 텍스트 · 최대 5개, 합계 8MB</p>
         <ul className="intake-files">{files.map((file,index)=><li key={index}>
           <span>{file.name}<small>{Math.ceil(file.size/1024)} KB</small></span>
@@ -210,7 +268,7 @@ export default function ExperienceIntake({items,ready,active,onApply}:IntakeProp
               </select></label>
               {targetItem&&<p className="intake-muted">기존 항목에 내용을 덧붙이고 검증 상태를 ‘확인 필요’로 표시해요.</p>}
               <label className="intake-check"><input type="checkbox" checked={attach} disabled={!!busy} onChange={event=>setAttach(event.target.checked)}/>
-                저장할 때 근거 원본 파일도 연결 ({sourceFiles.length}개)</label>
+                저장할 때 근거 파일·링크도 연결 ({sourceFiles.length}개)</label>
               <button type="button" className="primary" disabled={!ready||!!busy} onClick={reviewDraft}>편집에서 검토 <ArrowRight size={16}/></button>
             </>}
           </section>

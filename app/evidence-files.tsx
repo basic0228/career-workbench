@@ -19,8 +19,8 @@ export async function uploadEvidenceFile(file:File,signal?:AbortSignal){
   return result;
 }
 
-export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFiles}:{
-  linked:string[];onAttach:(file:{label:string;url:string})=>boolean;onAddLink?:()=>void;full:boolean;onSelectFiles?:(files:File[])=>void;
+export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFiles,selectionOnly=false,disabled=false}:{
+  selectionOnly?:boolean;disabled?:boolean;linked:string[];onAttach:(file:{label:string;url:string})=>boolean;onAddLink?:()=>void;full:boolean;onSelectFiles?:(files:File[])=>void;
 }) {
   const input=useRef<HTMLInputElement>(null);
   const task=useRef<AbortController|null>(null);
@@ -34,6 +34,7 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFi
   function attach(file:EvidenceFile) {
     const url=fileUrl(file.id);
     if(linked.includes(url)){notify("이미 이 경험에 연결한 파일이에요.","info");return;}
+    if(selectionOnly){onAttach({label:file.name,url});return;}
     if(onAttach({label:file.name,url}))notify("근거 파일을 추가했어요. 경험을 저장하면 연결돼요.");
     else notify("파일은 보관함에 저장됐어요. 근거가 20개 미만일 때 연결할 수 있어요.","info");
   }
@@ -84,9 +85,9 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFi
         if(onSelectFiles)onSelectFiles(selected);
         else if(selected[0])void upload(selected[0]);
       }}/>
-      {onAddLink&&<button className="outline" type="button" disabled={full} onClick={onAddLink}><Plus size={15}/> 링크 추가</button>}
-      <button className="outline" type="button" disabled={!!busy||full} title="PDF·문서·이미지·텍스트 · 파일당 15MB" onClick={()=>input.current?.click()}><FileUp size={16}/> {onSelectFiles?"파일 선택":"파일 업로드"}</button>
-      <button className="quiet" type="button" aria-expanded={expanded} disabled={!!busy} onClick={()=>{
+      {onAddLink&&<button className="outline" type="button" disabled={full||disabled} onClick={onAddLink}><Plus size={15}/> 링크 추가</button>}
+      {!selectionOnly&&<button className="outline" type="button" disabled={!!busy||full} title="PDF·문서·이미지·텍스트 · 파일당 15MB" onClick={()=>input.current?.click()}><FileUp size={16}/> {onSelectFiles?"파일 선택":"파일 업로드"}</button>}
+      <button className="quiet" type="button" aria-expanded={expanded} disabled={!!busy||disabled} onClick={()=>{
         setExpanded(!expanded);if(!expanded)void list();
       }}><FolderOpen size={16}/> 올린 파일 선택</button>
     </div>
@@ -96,8 +97,8 @@ export default function EvidenceFiles({linked,onAttach,onAddLink,full,onSelectFi
       <ul>{files.map(file=>{
         const attached=linked.includes(fileUrl(file.id));
         return <li key={file.id}><span>{file.name}<small>{Math.max(1,Math.ceil(file.size/1024)).toLocaleString("ko-KR")} KB</small></span>
-          <button type="button" className="quiet" disabled={attached||full||!!busy} onClick={()=>attach(file)}>
-            {attached?"연결됨":<><Plus size={14}/> 연결</>}</button></li>;
+          <button type="button" className="quiet" disabled={attached||full||!!busy||disabled} onClick={()=>attach(file)}>
+            {attached?"연결됨":<><Plus size={14}/> {selectionOnly?"선택":"연결"}</>}</button></li>;
       })}</ul>
       {cursor&&<button type="button" className="quiet" disabled={!!busy} onClick={()=>list(cursor)}>더 보기</button>}
     </div>}
