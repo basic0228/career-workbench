@@ -8,7 +8,8 @@ import type {Experience} from "../data/model";
 export default function VersionEditor({initial,items,versions,onClose,onSave}:{
   initial:DocumentVersion;items:Experience[];versions:DocumentVersion[];onClose:()=>void;onSave:(value:DocumentVersion)=>void;
 }) {
-  const [draft,setDraft]=useState(initial);
+  const lookup=new Map(items.map(item=>[item.id,item]));
+  const [draft,setDraft]=useState(()=>({...initial,experienceIds:initial.experienceIds.filter(id=>lookup.has(id))}));
   const [reviewed,setReviewed]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -21,7 +22,6 @@ export default function VersionEditor({initial,items,versions,onClose,onSave}:{
     if(dialog.current)dialog.current.scrollTop=0;
     heading.current?.focus({preventScroll:true});
   },[reviewed]);
-  const lookup=new Map(items.map(item=>[item.id,item]));
   const selected=draft.experienceIds.flatMap(id=>{const item=lookup.get(id);return item?[item]:[];});
   const selectable=items.filter(item=>[item.project,item.title,item.skills].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const editing=versions.some(version=>version.id===initial.id);
@@ -87,7 +87,7 @@ export default function VersionEditor({initial,items,versions,onClose,onSave}:{
       {!editing&&sources.length>0&&<label className="field"><span>이력서 구성 가져오기(버전 선택)</span><select defaultValue="" onChange={event=>{
         const base=sources.find(version=>version.id===event.target.value);
         if(base){
-          setDraft({...base,id:draft.id,title:draft.title,wording:draft.wording,revision:0});
+          setDraft({...base,id:draft.id,title:draft.title,experienceIds:base.experienceIds.filter(id=>lookup.has(id)),wording:draft.wording,revision:0});
           setFillFrom(base.id);
         }
       }}><option value="" disabled>가져올 버전 선택</option>{sources.map(v=><option key={v.id} value={v.id}>{v.title}</option>)}</select></label>}

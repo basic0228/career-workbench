@@ -6,6 +6,7 @@ import {defaultProjectGroups,projectGroups} from "../../../data/project-groups";
 
 import {z} from "zod";
 import seed from "../../../data/experiences.json";
+import {storedExperience} from "../../../data/stored-experience";
 import {experience,type Experience} from "../../../data/model";
 import {projectIdentity,projectKey,projectTechnologies} from "../../../data/project-technologies";
 
@@ -61,14 +62,14 @@ export async function PUT(request:Request) {
         const ids=mapping.experiences.map(entry=>entry.id);
         const records=await tx.select({id:experiences.id,data:experiences.data}).from(experiences)
           .where(and(eq(experiences.owner,user.userId),inArray(experiences.id,ids)));
-        const byId=new Map(records.map(record=>[record.id,experience.parse(JSON.parse(record.data))]));
+        const byId=new Map(records.map(record=>[record.id,storedExperience.parse(JSON.parse(record.data))]));
         const legacyById=new Map(user.legacy?seed.map(record=>[record.id,record]):[]);
         const updated=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
         const knownProjects=new Set(item.technologies.map(projectKey));
         for(const ref of [...mapping.experiences].sort((a,b)=>a.id.localeCompare(b.id))){
           const record=byId.get(ref.id);
-          const current=record??experience.safeParse(legacyById.get(ref.id)).data;
-          if(!current||current.revision!==ref.revision)throw new SaveConflict();
+          const current=record??storedExperience.safeParse(legacyById.get(ref.id)).data;
+          if(!current||current.deleted||current.revision!==ref.revision)throw new SaveConflict();
           if(projectKey(current)===projectKey(target))continue;
           const next={...current,group:target.group,project:target.project,revision:current.revision+1,updated};
           const row={owner:user.userId,id:next.id,data:JSON.stringify(next),revision:next.revision};

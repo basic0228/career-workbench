@@ -52,10 +52,10 @@ function Badge({value}: {value:string}) {
   return <span className={`badge ${["근거 확인","사용 중","재직 중"].includes(value)?"green":value==="진행 중"?"blue":value==="확인 필요"?"amber":""}`}>{value}</span>;
 }
 
-export default function Workbench({initial,account,legacyLinks}: {
-  initial:Experience[];account?:WorkbenchAccount;legacyLinks?:{saramin:string;wanted:string};
+export default function Workbench({account,legacyLinks}: {
+  account?:WorkbenchAccount;legacyLinks?:{saramin:string;wanted:string};
 }) {
-  const [items,setItems] = useState(initial);
+  const [items,setItems] = useState<Experience[]>([]);
   const [track,setTrack] = useState<Track>("list");
   const [group,setGroup] = useState("");
   const [query,setQuery] = useState("");
@@ -69,6 +69,7 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [groupLoadAttempt,setGroupLoadAttempt] = useState(0);
   const [selected,setSelected] = useState("");
   const [detailTab,setDetailTab] = useState("story");
+  const [deleteExperience,setDeleteExperience]=useState<Experience|null>(null);
   const [draft,setDraft] = useState<Experience|null>(null);
   const [attachmentDraft,setAttachmentDraft]=useState<{files:File[];onSaved?:()=>void;guided?:boolean}|null>(null);
   const [recovery,setRecovery]=useState<Recovery|null>(null);
@@ -167,11 +168,10 @@ export default function Workbench({initial,account,legacyLinks}: {
     let active=true;
     fetch("/api/experiences",{cache:"no-store"})
       .then(async (res)=>{if(!res.ok)throw Error();return await res.json() as Experience[];})
-      .then((saved)=>{if(!active)return;const entries=new Map(initial.map(i=>[i.id,i]));
-        saved.forEach(i=>entries.set(i.id,i));setItems([...entries.values()]);setReady(true);})
+      .then((saved)=>{if(active){setItems(saved);setReady(true);}})
       .catch(()=>{if(active)setLoadError("저장된 기록을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");});
     return ()=>{active=false;};
-  },[initial]);
+  },[]);
   const allGroups=[...new Set([...items.map(i=>i.group),...(groupSettings?.technologies.map(i=>i.group)??[])])];
   const item=items.find(i=>i.id===selected);
   const projectTechByKey=new Map(groupSettings?.technologies.map(entry=>[projectKey(entry),entry.tech]));
@@ -332,7 +332,10 @@ export default function Workbench({initial,account,legacyLinks}: {
             :<p role="status">{loadError?"경험 데이터를 새로고침해 주세요.":"프로젝트를 불러오는 중이에요."}</p>}</div>)
         :track==="documents"?<DocumentManager items={items} projectTechnologies={groupSettings?.technologies} projectPeriods={groupSettings?.periods} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty} onManage={()=>go("compare")}/>:item ? <>
         <button className="quiet back" onClick={returnToList}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
-        <div className="detail-head"><div><div className="eyebrow">EXPERIENCE / {item.id.length<5?item.id:"NEW"}</div><h1>{item.title}</h1><p>{item.project} <span className="separator">·</span> {projectPeriodsByKey.get(projectKey(item))||"프로젝트 기간 확인 필요"}</p></div><button className="primary" disabled={!ready} onClick={()=>edit(item)}><Pencil size={16}/> 경험 수정</button></div>
+        <div className="detail-head"><div><div className="eyebrow">EXPERIENCE / {item.id.length<5?item.id:"NEW"}</div><h1>{item.title}</h1><p>{item.project} <span className="separator">·</span> {projectPeriodsByKey.get(projectKey(item))||"프로젝트 기간 확인 필요"}</p></div><div className="experience-detail-actions">
+          <button className="primary" disabled={!ready} onClick={()=>edit(item)}><Pencil size={16}/> 경험 수정</button>
+          <button type="button" className="icon version-delete" title="경험 삭제" aria-label="경험 삭제" disabled={!ready} onClick={()=>setDeleteExperience(item)}><Trash2 size={18}/></button>
+        </div></div>
         <div className="details-meta"><Badge value={item.status}/><span>마지막 수정 {item.updated}</span></div>
         <div className="details-meta"><strong>프로젝트 사용 기술</strong>
           {itemProjectTech?.length?itemProjectTech.map(tech=><span key={tech} className="tag">{tech}</span>):<span>{itemProjectTech?"등록된 기술 없음":"확인 필요"}</span>}
@@ -441,7 +444,14 @@ export default function Workbench({initial,account,legacyLinks}: {
     {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} omitEssays={omitEssays} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={closeExperience} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} managedProjects={groupSettings?.technologies??[]} projectTech={projectTechByKey.get(projectKey(draft))} projectPeriod={projectPeriodsByKey.get(projectKey(draft))} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
       onRemovePending={file=>setAttachmentDraft(previous=>previous?{...previous,files:previous.files.filter(item=>item!==file)}:null)}/>}
     {versionEditor&&<VersionEditor initial={versionEditor} items={items} versions={savedVersions} onClose={()=>setVersionEditor(null)} onSave={acceptVersion}/>}
-    {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
+    {deleteVersion&&<RecordDelete record={deleteVersion} kind="version" onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
+    {deleteExperience&&<RecordDelete record={deleteExperience} kind="experience" onClose={()=>setDeleteExperience(null)} onDelete={id=>{
+      setItems(previous=>previous.filter(item=>item.id!==id));
+      setDeleteExperience(null);
+      if(recovery?.draft.id===id)clearRecovery();
+      returnToList();
+      notify("경험을 삭제했어요.");
+    }}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
       onClose={()=>setGroupEditor(false)} onSave={acceptProjectGroups}/>}
   </div>;
@@ -460,36 +470,40 @@ function MobileSentence({title,sentence,empty,usage,copy}:{
 
 function Empty({children}:{children:ReactNode}) {return <div className="empty">{children}</div>;}
 
-function VersionDelete({version,onClose,onDelete}:{
-  version:DocumentVersion;onClose:()=>void;onDelete:(id:string)=>void;
+function RecordDelete({record,kind,onClose,onDelete}:{
+  record:Pick<Experience,"id"|"title"|"revision">;kind:"experience"|"version";onClose:()=>void;onDelete:(id:string)=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   useEffect(()=>{dialog.current?.showModal();},[]);
 
+  const deletingExperience=kind==="experience";
+  const label=deletingExperience?"경험":"이력서 버전";
+  const failure=label+"을 삭제하지 못했어요.";
+
   async function remove() {
     if(busy)return;
     setBusy(true);setError("");
     try{
-      const response=await fetch("/api/document-versions",{
-        method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:version.id,revision:version.revision}),
+      const response=await fetch(deletingExperience?"/api/experiences":"/api/document-versions",{
+        method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:record.id,revision:record.revision}),
       });
       const result=await response.json();
-      if(!response.ok)throw Error((result as {error?:string}).error??"버전을 삭제하지 못했습니다.");
-      onDelete(version.id);
-    }catch(err){setError(err instanceof Error?err.message:"버전을 삭제하지 못했습니다.");}
+      if(!response.ok)throw Error((result as {error?:string}).error??failure);
+      onDelete(record.id);
+    }catch(err){setError(err instanceof Error?err.message:failure);}
     finally{setBusy(false);}
   }
 
-  return <dialog ref={dialog} className="editor" aria-labelledby="version-delete-title" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
-    <div className="editor-head"><div><h2 id="version-delete-title">이력서 버전 삭제</h2><p>{version.title}</p></div></div>
+  return <dialog ref={dialog} className="editor" aria-labelledby="record-delete-title" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+    <div className="editor-head"><div><h2 id="record-delete-title">{label} 삭제</h2><p>{record.title}</p></div></div>
     <div className="editor-body">
-      <p>이 버전을 비교표와 문서 만들기에서 제거합니다. 경험과 기본 문장은 그대로 사용할 수 있습니다.</p>
+      <p>{deletingExperience?"이 경험과 연결된 이력서 문장·자소서 일화를 작업실 목록에서 제거합니다. 이미 저장한 문서와 업로드한 근거 파일은 보존됩니다.":"이 버전을 비교표와 문서 만들기에서 제거합니다. 경험과 기본 문장은 그대로 사용할 수 있습니다."}</p>
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions">
         <button type="button" className="outline" disabled={busy} onClick={onClose}>취소</button>
-        <button type="button" className="primary version-delete-confirm" disabled={busy} onClick={remove}><Trash2 size={15}/> {busy?"삭제 중":"버전 삭제"}</button>
+        <button type="button" className="primary version-delete-confirm" disabled={busy} onClick={remove}><Trash2 size={15}/> {busy?"삭제 중":deletingExperience?"경험 삭제":"버전 삭제"}</button>
       </div>
     </div>
   </dialog>;
