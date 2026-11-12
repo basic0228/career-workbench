@@ -15,6 +15,7 @@ import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
 import DraftPrerequisite, {focusDraftInput} from "./draft-prerequisite";
 import {evidenceFileLimit,isSupportedEvidenceFile} from "../data/evidence-files";
 import EvidenceDraft from "./evidence-draft";
+import ResumeWriting from "./resume-writing";
 import ExperienceIntake from "./experience-intake";
 import EssayGuide from "./essay-guide";
 import AccountMenu, { type WorkbenchAccount } from "./account-menu";
@@ -804,6 +805,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
           message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
           target={resumeHasRoom&&!resumeStep?"experience-action":undefined} label="행동 입력"/>}
+        <ResumeWriting draft={draft} versions={legacyVersions} directTech={directTech} setDraft={setDraft}/>
         {text("resume","기본 문장",true)}
         {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
         return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}

@@ -8,6 +8,8 @@ import {
   intakeFields,intakeOfficeTypes,intakeRefinement,intakeTextLimit,intakeTextTypes,intakeTurn,
 } from "../../../data/experience-intake";
 
+import {resumeSourceKey,resumeTarget,resumeWritingInput,resumeWritingResult,type ResumeWritingInput} from "../../../data/resume-writing";
+
 export const dynamic="force-dynamic";
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 const fail=(error:string,status:number)=>reply({error},status);
@@ -30,6 +32,10 @@ const draftProperties=Object.fromEntries(intakeFields.keyof().options.map(field=
 const sourceSchema=objectSchema({file:{type:"integer"},position:stringSchema,excerpt:stringSchema});
 const candidateSchema=objectSchema({...draftProperties,sources:{type:"array",items:sourceSchema}});
 const formats={
+  resume_writing:objectSchema({suggestions:{type:"array",items:objectSchema({
+    target:{type:"string",enum:resumeTarget.options},text:stringSchema,review:stringSchema,
+    grounds:{type:"array",items:objectSchema({field:{type:"string",enum:resumeSourceKey.options},excerpt:stringSchema})},
+  })}}),
   evidence_draft:objectSchema({
     message:stringSchema,
     candidate:{anyOf:[candidateSchema,{type:"null"}]},
@@ -116,6 +122,26 @@ async function draftFromEvidence(key:string,roleGuide:string,context:z.infer<typ
   return reply(result.data);
 }
 
+async function draftResumeWording(key:string,roleGuide:string,input:ResumeWritingInput){
+  const output=await analyzeWithOpenAI(key,[
+    boundary,roleGuide,
+    "한 경험의 이력서 문구를 작성한다. targets의 각 key에 대해 정확히 하나씩 제안한다.",
+    "default는 다른 이력서에도 재사용할 수 있게 본인의 행동 중심으로 쓴다. base는 프로젝트의 맥락과 기여를 짧게 연결한다. backend는 서버 로직·데이터·외부 연계, web은 업무 흐름·화면·상태 처리, wanted는 역할과 기여를 간결하게 쓴다. 실제 경험에 해당하는 요소만 선택한다.",
+    "직무·버전 이름과 역량 키워드는 문구의 관점이다. 경험의 사실 근거로 간주하지 않는다. 본인이 사용한 기술은 directTech 또는 입력에 본인 사용이 명시된 내용에서만 가져온다. React는 포함하지 않는다.",
+    "팀 성과를 개인 성과로 쓰지 않고, 확인되지 않은 담당 범위·기술·성과·수치를 추측하지 않는다. location은 위치 메모이며 문서 원본은 제공되지 않는다. improve는 점검 항목이며 이미 한 일의 근거가 아니다.",
+    "text는 바로 붙여넣을 수 있는 한국어 이력서 문구 1~2문장(600자 이하)이다. grounds에는 뒷받침하는 입력 필드명과 해당 필드에서 연속된 원문 그대로의 excerpt(2~220자)를 최대 5개 포함한다. 최소 하나는 action 또는 result여야 한다.",
+    "해당 버전에 쓸 근거가 부족하면 text는 빈 문자열, grounds는 빈 배열로 반환한다. 검토할 내용이 있으면 review에 '확인 필요'로 시작하는 짧은 안내를 쓰고, 없으면 빈 문자열로 둔다. 비밀·접속 정보는 출력하지 않는다.",
+  ].join("\n"),[inputText(JSON.stringify(input))],"resume_writing");
+  const result=resumeWritingResult.safeParse(output);
+  const targets=new Set(input.targets.map(target=>target.key));
+  if(!result.success||result.data.suggestions.length!==targets.size||result.data.suggestions.some(item=>
+    !targets.delete(item.target)||
+    (item.text?(!item.grounds.some(ground=>ground.field==="action"||ground.field==="result")||
+      item.grounds.some(ground=>!input.fields[ground.field].includes(ground.excerpt))):(!item.review||item.grounds.length>0))))
+    return fail("입력 내용과 연결된 이력서 제안을 읽을 수 없어요. 다시 시도해 주세요.",502);
+  return reply(result.data);
+}
+
 export async function GET(){
   const user=await getWorkbenchUser();
   if(!user)return fail("작업실에 로그인해 주세요.",401);
@@ -138,6 +164,11 @@ export async function POST(request:Request){
       let value:unknown;
       try{value=JSON.parse(new TextDecoder().decode(bytes));}
       catch{return fail("대화 내용을 확인해 주세요.",400);}
+      if(value&&typeof value==="object"&&"mode" in value&&value.mode==="resume-writing"){
+        const input=resumeWritingInput.safeParse(value);
+        return input.success?await draftResumeWording(key,roleGuide,input.data):
+          fail("내가 한 행동 또는 결과를 입력한 뒤 다시 시도해 주세요.",400);
+      }
       const context=evidenceDraftContext.safeParse(value);
       if(context.success&&context.data.mode==="review"){
         if(!Object.values(context.data.fields).some(Boolean))return fail("검토할 경험 내용을 먼저 입력해 주세요.",400);

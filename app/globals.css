@@ -297,6 +297,15 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .evidence-ai-changes label{display:flex;align-items:flex-start;gap:8px;min-width:0}
 .evidence-ai-changes input[type=checkbox]{width:auto;margin-top:4px;flex-shrink:0}
 .evidence-ai-changes .pre{display:block;overflow-wrap:anywhere;font-size:13px}
+.resume-writing{margin:12px 0 16px}
+.resume-writing p{margin:0}
+.resume-writing-error{color:#a33242}
+.resume-writing-proposal{min-width:0;display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.resume-writing-proposal dl{display:grid;gap:6px;margin:0}
+.resume-writing-proposal dt{color:var(--muted);font-size:12px;font-weight:700}
+.resume-writing-proposal dd{margin:0;white-space:pre-wrap}
+.resume-writing-proposal details{margin:0}
+.resume-writing-proposal ul{padding-inline-start:18px;overflow-wrap:anywhere}
 .evidence-ai-changes button{justify-self:start}
 
 .draft-prerequisite{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;color:var(--muted);font-size:12px}
