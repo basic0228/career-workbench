@@ -376,3 +376,11 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .project-experience-options label{display:flex;align-items:flex-start;gap:8px;padding:8px;border-bottom:1px solid var(--line)}
 .project-experience-options label input{margin-top:.3em;flex-shrink:0}
 .project-experience-options label small{display:block;color:var(--muted)}
+
+.experience-edit-dialog .experience-editor-top{position:sticky;top:0;z-index:2}
+.experience-edit-dialog .editor-head p{overflow-wrap:anywhere}
+.experience-editor-sections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 14px;background:#fff;border-bottom:1px solid var(--line)}
+.experience-editor-sections button{min-height:44px;padding:8px 4px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:650}
+.experience-editor-sections button:hover{background:#f7f6fc}
+.experience-editor-sections button[aria-current]{color:var(--primary);border-bottom-color:var(--primary)}
+@media(max-width:460px){.experience-editor-sections{padding:0 8px}.experience-editor-sections button{font-size:13px}}

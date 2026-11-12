@@ -525,6 +525,9 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [step,setStep]=useState(guided?1:2);
+  const editingExisting=!guided&&experiences.some(item=>item.id===draft.id);
+  const separated=guided||editingExisting;
+  const sections=["근거 준비","경험 작성","이력서 문장과 버전","자기소개서 작성"];
   const evidenceStep=step===1;
   const resumeStep=step===3;
   const essayStep=step===4;
@@ -694,8 +697,21 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         <EvidenceDraft key={JSON.stringify([pendingFiles?.map(file=>[file.name,file.size,file.lastModified]),draft.refs])}
           draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
       </section>;
-  return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <div className="editor-head"><div><div className="eyebrow">{preview?"저장 전 확인":guided?`경험 추가 · ${step} / 4`:"경험 편집"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":evidenceStep?"근거 준비":essayStep?"자기소개서 작성":resumeStep?"이력서 문장과 버전":guided?"경험 작성":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
+  return <dialog ref={dialog} className={editingExisting?"editor experience-edit-dialog":"editor"} aria-labelledby="editor-title" onCancel={e=>{e.preventDefault();onClose();}}>
+    <div className="experience-editor-top">
+      <div className="editor-head">
+        <div>
+          <div className="eyebrow">{preview?"저장 전 확인":guided?`경험 추가 · ${step} / 4`:"경험 편집"}</div>
+          <h2 id="editor-title">{preview?"저장 전 미리보기":separated?sections[step-1]:"경험 추가"}</h2>
+          {editingExisting&&!preview&&<p>{draft.title}</p>}
+        </div>
+        <button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button>
+      </div>
+      {editingExisting&&!preview&&<nav className="experience-editor-sections" aria-label="경험 편집 영역">
+        {["근거","경험","이력서","자소서"].map((label,index)=><button key={label} type="button"
+          aria-current={step===index+1?"step":undefined} onClick={()=>setStep(index+1)}>{label}</button>)}
+      </nav>}
+    </div>
     {preview?<div className="editor-body">
       <div className="preview-intro"><h3>{draft.title}</h3><p>{draft.group} · {draft.project} · {projectPeriod||"프로젝트 기간 확인 필요"}</p><p>{draft.skills}</p>{!!projectTech?.length&&<p>프로젝트 사용 기술 · {projectTech.join(" · ")}</p>}{directTech.length>0&&<p>직접 사용한 기술 · {directTech.join(" · ")}</p>}<Badge value={draft.status}/></div>
       <dl className="preview-list">{[...storyFields,["location","근거 위치"],["resume","이력서 기본 문장"],["improve","보강할 내용"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{String(draft[key as keyof Experience]||"—")}</dd></div>)}
@@ -712,14 +728,22 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       </div>
     </div>:<form className="editor-body" onSubmit={event=>{
       event.preventDefault();
-      if(evidenceStep){
+      if(guided&&evidenceStep){
         if(!experience.shape.refs.safeParse(draft.refs).success){
           notify("근거 링크의 이름과 http 또는 https 주소를 확인해 주세요.","error");return;
         }
         setStep(2);return;
       }
       const action=guided&&!essayStep?"next":"preview";
-      if(onReview(action)&&action==="next")setStep(step+1);
+      if(onReview(action)){
+        if(action==="next")setStep(step+1);
+      }else if(editingExisting){
+        const parsed=experience.safeParse(draft);
+        if(!parsed.success){
+          const field=parsed.error.issues[0]?.path[0];
+          setStep(field==="refs"||field==="location"?1:field==="resume"||field==="variants"?3:field==="essays"?4:2);
+        }
+      }
     }}>
       {evidenceStep&&evidenceFields}
       {storyStep&&<>
@@ -739,7 +763,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       <section className="experience-story" aria-labelledby="experience-story-title">
         <div className="experience-section-head">
           <h3 id="experience-story-title">경험 내용</h3>
-          {guided?<button className="quiet evidence-shortcut" type="button" onClick={()=>setStep(1)}>
+          {separated?<button className="quiet evidence-shortcut" type="button" onClick={()=>setStep(1)}>
             <FileText size={14}/> 근거 편집 {attachmentCount>0&&<small>{attachmentCount}개</small>}
           </button>:<button className="quiet evidence-shortcut" type="button" onClick={()=>focusDraftInput("experience-attachments")}>
             <FileText size={14}/> 근거 추가 <ArrowDown size={13}/>
@@ -747,7 +771,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         </div>
         <div className="form-grid experience-story-fields">{storyFields.map(([key,label])=>text(key,label,true))}</div>
       </section>
-      {!guided&&evidenceFields}
+      {!separated&&evidenceFields}
       <section className="evidence-editor" aria-labelledby="evidence-review-heading">
         <h3 id="evidence-review-heading">보강 검토</h3>
         <div className="field evidence-review-field">
@@ -767,7 +791,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
 
       </section>
       </>}
-      {(!guided||resumeStep)&&<section className="experience-output">
+      {(!separated||resumeStep)&&<section className="experience-output">
         <div className="editor-draft-heading">{!resumeStep&&<h3>이력서 문장과 버전</h3>}
           <div className="editor-draft-tools">
             <button className="draft-action" type="button" disabled={!hasDraftSource||!resumeHasRoom} aria-describedby={!hasDraftSource||!resumeHasRoom?"resume-draft-prerequisite":undefined} onClick={fillResume}><Sparkles size={14}/> 이력서 초안 채우기</button>
@@ -784,8 +808,8 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
         return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
       </section>}
-      {(!guided||essayStep)&&<section className={essayStep?"experience-essay-step":"experience-output"}>
-        <div className="editor-draft-heading"><h3>자기소개서 문항과 일화</h3>
+      {(!separated||essayStep)&&<section className={essayStep?"experience-essay-step":"experience-output"}>
+        <div className="editor-draft-heading">{!editingExisting&&<h3>자기소개서 문항과 일화</h3>}
           <div className="editor-draft-tools">
             <button className="draft-action" type="button" disabled={!hasDraftSource||!essayHasRoom} aria-describedby={!hasDraftSource||!essayHasRoom?"essay-draft-prerequisite":undefined} onClick={fillEssay}><Sparkles size={14}/> 자소서 초안 채우기</button>
             <DraftFillHelp label="자소서 초안 채우기 안내">
@@ -819,7 +843,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
             {draft.essays.length?"자소서 제외":"자소서는 나중에"}
           </button>}
           <button className="primary" type="submit">
-            {evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):guided?(essayStep?"미리보기":resumeStep?"자소서 작성":"이력서 작성"):"저장 전 미리보기"}
+            {guided?(evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):essayStep?"미리보기":resumeStep?"자소서 작성":"이력서 작성"):"저장 전 미리보기"}
             <ArrowRight size={16} aria-hidden="true"/>
           </button>
         </div>
