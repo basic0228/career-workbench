@@ -80,18 +80,28 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
 
   function selectFiles(newFiles:File[]){
     if(candidates)return;
-    const selectedFiles=newFiles.filter(file=>!files.some(existing=>existing.name===file.name&&existing.size===file.size&&existing.lastModified===file.lastModified));
-    if(selectedFiles.some(file=>!file.size||file.name.length>200||!intakeAccept.split(",").includes("."+intakeExtension(file.name)))){
-      setError("지원 형식을 확인해 주세요. 구형 XLS·HWP 파일은 XLSX 또는 PDF로 내보낸 뒤 올릴 수 있어요.");
-      return;
+    const selectedFiles=[...files];
+    const skipped:string[]=[];
+    let bytes=usedBytes;
+    for(const file of newFiles){
+      if(selectedFiles.some(existing=>existing.name===file.name&&existing.size===file.size&&existing.lastModified===file.lastModified))continue;
+      const extension=intakeExtension(file.name);
+      const reason=!file.size?"빈 파일":
+        !intakeAccept.split(",").includes("."+extension)?(extension==="hwp"?"PDF로 변환해 주세요":"지원하지 않는 형식"):
+        file.size>intakeBytes?"파일당 8MB 초과":
+        selectedFiles.length>=intakeTotalFileCount?"30개 한도 초과":
+        bytes+file.size>intakeTotalBytes?"합계 64MB 초과":"";
+      if(reason){skipped.push(file.name+" ("+reason+")");continue;}
+      if(file.name.length>200){
+        const shortFile=new File([file],file.name.slice(0,199-extension.length)+"."+extension,{type:file.type,lastModified:file.lastModified});
+        const ref=references.current.get(file);
+        if(ref)references.current.set(shortFile,ref);
+        selectedFiles.push(shortFile);
+      }else selectedFiles.push(file);
+      bytes+=file.size;
     }
-    if(selectedFiles.some(file=>file.size>intakeBytes)){setError("분석할 파일 하나는 8MB까지 사용할 수 있어요.");return;}
-    if(files.length+selectedFiles.length>intakeTotalFileCount||usedBytes+selectedFiles.reduce((sum,file)=>sum+file.size,0)>intakeTotalBytes){
-      setError("자료는 최대 30개, 합계 64MB까지 올릴 수 있어요.");
-      return;
-    }
-    setFiles([...files,...selectedFiles]);
-    setError("");
+    setFiles(selectedFiles);
+    setError(skipped.length?"추가하지 못한 자료 · "+skipped.join(", "):"");
   }
 
   async function run(label:string,work:(signal:AbortSignal)=>Promise<void>){
@@ -327,7 +337,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             <button type="submit" className="outline" disabled={!!busy}>분석 자료에 추가</button>
           </form>}
         </>}
-        <p className="intake-muted">XLSX, DOCX, PPTX, PDF, 이미지, 텍스트 · 최대 30개, 합계 64MB · 파일당 8MB</p>
+        <p className="intake-muted">XLS·XLSX, DOCX, PPTX, PDF, 이미지, 텍스트 · 최대 30개, 합계 64MB · 파일당 8MB</p>
         <ul className="intake-files">{files.map((file,index)=><li key={index}>
           <span>{file.name}<small>{Math.ceil(file.size/1024)} KB</small></span>
           {!candidates&&<button className="icon" type="button" aria-label={file.name+" 제거"} disabled={!!busy}

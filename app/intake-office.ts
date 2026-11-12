@@ -61,9 +61,34 @@ function* slideLines(files:Record<string,Uint8Array>){
   }
 }
 
+async function legacySheetText(bytes:Uint8Array){
+  const {read,utils}=await import("@e965/xlsx");
+  const workbook=read(bytes,{type:"array",cellFormula:false,cellHTML:false});
+  function* lines(){
+    for(const name of workbook.SheetNames){
+      if(/^(접속정보|계정정보|비밀번호|credentials|passwords?)$/i.test(name.replace(/\s/g,"")))continue;
+      const sheet=workbook.Sheets[name];
+      const rows=new Map<number,string[]>();
+      for(const address of Object.keys(sheet)){
+        if(!/^[A-Z]+[1-9]\d*$/.test(address))continue;
+        const value=utils.format_cell(sheet[address]).trim();
+        if(!value)continue;
+        const row=utils.decode_cell(address).r+1;
+        const cells=rows.get(row)??[];
+        cells.push(address+" "+value);
+        rows.set(row,cells);
+      }
+      for(const [row,cells] of [...rows].sort(([a],[b])=>a-b))
+        yield `시트 ${name} / ${row}행: ${cells.join(" | ")}`;
+    }
+  }
+  return boundedText(lines());
+}
+
 export async function extractIntakeText(file:File){
   const bytes=new Uint8Array(await file.arrayBuffer());
   const extension=intakeExtension(file.name);
+  if(extension==="xls")return legacySheetText(bytes);
   if(!["docx","xlsx","pptx"].includes(extension)){
     let value:string;
     if(bytes[0]===0xff&&bytes[1]===0xfe)value=new TextDecoder("utf-16le").decode(bytes);

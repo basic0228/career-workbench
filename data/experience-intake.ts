@@ -9,7 +9,7 @@ export const intakeTextLimit=85000;
 export const intakeBinaryTypes:Record<string,string>={
   pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",
 };
-export const intakeOfficeTypes=["docx","xlsx","pptx"];
+export const intakeOfficeTypes=["docx","xls","xlsx","pptx"];
 export const intakeTextTypes=["txt","csv","tsv","md"];
 export const intakeExtension=(name:string)=>name.toLowerCase().split(".").at(-1)??"";
 export const intakeAccept=[...Object.keys(intakeBinaryTypes),...intakeOfficeTypes,...intakeTextTypes].map(ext=>"."+ext).join(",");
