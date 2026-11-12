@@ -24,7 +24,7 @@ import {hasReviewContent,reviewChecklist,reviewSnapshot} from "../data/experienc
 import {projectGroups,type ProjectGroups} from "../data/project-groups";
 import { experience, newExperience, questions, states, usage, versions, type Experience } from "../data/model";
 
-const tracks = { list:"경험 목록", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검증·보강", documents:"문서 만들기" };
+const tracks = { list:"경험 목록", projects:"프로젝트 관리", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검증·보강", documents:"문서 만들기" };
 type Track = keyof typeof tracks;
 const recoverableDraft=experience.extend({
   title:z.string(),group:z.string(),project:z.string(),
@@ -36,6 +36,7 @@ type Recovery=z.infer<typeof recoveryData>&{files?:File[]};
 
 const navigation = [
   {id:"list",icon:Folder},
+  {id:"projects",icon:Code2},
   {id:"intake",icon:Sparkles},
   {id:"review",icon:ClipboardList},
   {id:"compare",icon:Columns3},
@@ -60,7 +61,8 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [collectionId,setCollectionId] = useState("");
   const [groupSettings,setGroupSettings] = useState<ProjectGroups|null>(null);
   const [groupEditor,setGroupEditor] = useState(false);
-  const [projectEditor,setProjectEditor] = useState<string|null>(null);
+  const [projectFocus,setProjectFocus] = useState("");
+  const [projectDirty,setProjectDirty] = useState(false);
   const [groupLoadError,setGroupLoadError] = useState(false);
   const [groupLoadAttempt,setGroupLoadAttempt] = useState(0);
   const [selected,setSelected] = useState("");
@@ -179,7 +181,9 @@ export default function Workbench({initial,account,legacyLinks}: {
     (!status||status===i.status)&&(!query||[i.title,i.project,i.group,i.skills,i.tech.join(" "),projectTechByKey.get(projectKey(i))?.join(" "),i.action].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
   const displayed=track==="review"?visible.filter(isPending):visible;
 
-  function go(next:Track, nextGroup="", nextCollection="") {
+  function go(next:Track, nextGroup="", nextCollection="", initialProject="") {
+    if(track==="projects"&&projectDirty&&next!=="projects"&&!window.confirm("프로젝트의 변경사항을 버리고 이동할까요?"))return;
+    if(next==="projects"&&track!=="projects")setProjectFocus(initialProject);
     if(track==="documents"&&documentDirty&&!window.confirm("문서의 변경사항을 버리고 이동할까요?"))return;
     setOpenComparisons([]);
     setTrack(next);setGroup(nextGroup);setCollectionId(nextCollection);setSelected("");setQuery("");setStatus("");setQuestion("");setSide(false);
@@ -295,7 +299,6 @@ export default function Workbench({initial,account,legacyLinks}: {
       <nav aria-label="프로젝트">{allGroups.map((g,i)=><button key={g} className={group===g?"active":""} onClick={()=>go("list",g)}><span className={`dot tone${i%5}`}/>{g}</button>)}
         {groupSettings?.groups.map(entry=><button key={entry.id} className={collectionId===entry.id?"active":""}
           onClick={()=>go("list","",entry.id)}><Layers3 size={17}/><span>{entry.name} 모아보기</span></button>)}
-        {groupSettings&&<button type="button" disabled={!ready} onClick={()=>{setSide(false);setProjectEditor("");}}><Code2 size={17}/> 프로젝트 관리</button>}
         {groupLoadError&&<button type="button" onClick={()=>{setGroupLoadError(false);setGroupLoadAttempt(value=>value+1);}}>프로젝트 설정 다시 불러오기</button>}
       </nav>
       <div className="side-foot"><LockKeyhole size={16}/><span>개인 작업 공간<small>본인만 열람 가능</small></span></div>
@@ -315,13 +318,23 @@ export default function Workbench({initial,account,legacyLinks}: {
       {legacyLinks&&<div hidden={track!=="intake"}><ExperienceIntake items={items} ready={ready} active={track==="intake"} onApply={(value,files,onSaved)=>{
         edit(value);setAttachmentDraft({files,onSaved});
       }}/></div>}
-      {track==="intake"?null:track==="documents"?<DocumentManager items={items} projectTechnologies={groupSettings?.technologies} projectPeriods={groupSettings?.periods} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty} onManage={()=>go("compare")}/>:item ? <>
+      {track==="intake"?null:track==="projects"?
+        (groupSettings&&ready?<ProjectManagementEditor settings={groupSettings} items={items} initialProject={projectFocus}
+          onDirtyChange={setProjectDirty} onSave={(value,moved)=>{
+            setGroupSettings(value);
+            const byId=new Map(moved.map(item=>[item.id,item]));
+            if(byId.size)setItems(previous=>previous.map(item=>byId.get(item.id)??item));
+            notify(moved.length?`프로젝트 정보를 저장하고 경험 ${moved.length}개를 옮겼습니다.`:"프로젝트 정보를 저장했습니다.");
+          }}/>:<div className="panel"><h1>프로젝트 관리</h1>
+          {groupLoadError?<button type="button" className="outline" onClick={()=>{setGroupLoadError(false);setGroupLoadAttempt(value=>value+1);}}>프로젝트 설정 다시 불러오기</button>
+            :<p role="status">{loadError?"경험 데이터를 새로고침해 주세요.":"프로젝트를 불러오는 중이에요."}</p>}</div>)
+        :track==="documents"?<DocumentManager items={items} projectTechnologies={groupSettings?.technologies} projectPeriods={groupSettings?.periods} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty} onManage={()=>go("compare")}/>:item ? <>
         <button className="quiet back" onClick={returnToList}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
         <div className="detail-head"><div><div className="eyebrow">EXPERIENCE / {item.id.length<5?item.id:"NEW"}</div><h1>{item.title}</h1><p>{item.project} <span className="separator">·</span> {projectPeriodsByKey.get(projectKey(item))||"프로젝트 기간 확인 필요"}</p></div><button className="primary" disabled={!ready} onClick={()=>edit(item)}><Pencil size={16}/> 경험 수정</button></div>
         <div className="details-meta"><Badge value={item.status}/><span>마지막 수정 {item.updated}</span></div>
         <div className="details-meta"><strong>프로젝트 사용 기술</strong>
           {itemProjectTech?.length?itemProjectTech.map(tech=><span key={tech} className="tag">{tech}</span>):<span>{itemProjectTech?"등록된 기술 없음":"확인 필요"}</span>}
-          <button type="button" className="quiet" disabled={!groupSettings||!ready} onClick={()=>setProjectEditor(projectKey(item))}><Settings size={14}/> 프로젝트 정보 관리</button>
+          <button type="button" className="quiet" disabled={!groupSettings||!ready} onClick={()=>go("projects","","",projectKey(item))}><Settings size={14}/> 프로젝트 정보 관리</button>
         </div>
         {itemDirectTech.length>0&&<div className="details-meta"><strong>직접 사용한 기술</strong>
           {itemDirectTech.map(tech=><span key={tech} className="tag">{tech}</span>)}
@@ -429,13 +442,6 @@ export default function Workbench({initial,account,legacyLinks}: {
     {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
       onClose={()=>setGroupEditor(false)} onSave={acceptProjectGroups}/>}
-    {projectEditor!==null&&groupSettings&&<ProjectManagementEditor settings={groupSettings} items={items} initialProject={projectEditor}
-      onClose={()=>setProjectEditor(null)} onSave={(value,moved)=>{
-        setGroupSettings(value);setProjectEditor(null);
-        const byId=new Map(moved.map(item=>[item.id,item]));
-        if(byId.size)setItems(previous=>previous.map(item=>byId.get(item.id)??item));
-        notify(moved.length?`프로젝트 정보를 저장하고 경험 ${moved.length}개를 옮겼습니다.`:"프로젝트 정보를 저장했습니다.");
-      }}/>}
   </div>;
 }
 

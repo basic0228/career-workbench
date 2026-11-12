@@ -1,0 +1,62 @@
+.project-workspace-head{align-items:center}
+.project-workspace-head h1{margin:0}
+.project-workspace{display:grid;grid-template-columns:minmax(205px,260px) minmax(0,1fr);gap:20px;align-items:start}
+.project-directory{padding:15px 12px}
+.project-directory h2{font-size:16px;margin:0 5px 12px}
+.project-workspace .search{width:100%;min-width:0;margin:0}
+.project-workspace .search input{flex:1;min-width:0}
+.project-workspace .search svg{flex-shrink:0}
+.project-directory-list{display:grid;gap:4px;max-height:min(61dvh,590px);overflow:auto;margin-top:10px;scrollbar-gutter:stable}
+.project-directory-list button{display:grid;gap:4px;text-align:left;width:100%;min-height:45px;padding:9px 10px;border:1px solid transparent;border-radius:8px;color:var(--ink);background:transparent;line-height:1.35;overflow-wrap:anywhere}
+.project-directory-list button strong{font-size:13px}
+.project-directory-list button small{font-size:11px;color:var(--muted)}
+.project-directory-list button:hover{background:#f7f6fc}
+.project-directory-list button[aria-current]{background:#f0ecff;border-color:#e0d8ff;color:#4837ac}
+.project-directory-list p{font-size:13px;padding:0 6px}
+.project-workspace .project-mobile-picker{display:none}
+.project-workspace .panel.project-workspace-content{padding:0;min-width:0}
+.project-workspace-content>p{padding:10px 20px}
+.project-info-heading,.project-preview{padding:20px 23px 0}
+.project-info-heading h2,.project-preview h2{display:block;margin:0;font-size:20px;overflow-wrap:anywhere}
+.project-info-heading p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.project-identity-fields{margin:14px 23px 0}
+.project-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:13px;padding:0 18px}
+.project-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:45px;min-width:0;padding:0 13px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-weight:650;white-space:nowrap}
+.project-tabs button[aria-selected="true"]{border-bottom-color:var(--primary);color:var(--primary)}
+.project-tabs button small{font-size:11px;font-variant-numeric:tabular-nums}
+.project-tab-content{padding:16px 23px 21px;min-height:225px}
+.project-tab-content h3{margin:0 0 12px;font-size:15px}
+.project-check{display:flex;align-items:center;gap:7px;min-height:37px}
+.project-check input,.project-experience-options input{accent-color:var(--primary)}
+.project-reference{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:0 11px 2px}
+.project-reference summary{padding:10px 0;cursor:pointer;font-size:13px;font-weight:650;color:var(--ink)}
+.project-reference ul,.project-preview .preview-list ul{margin:0;padding-left:18px}
+.project-reference li{white-space:pre-line;overflow-wrap:anywhere;margin:4px 0}
+.project-skill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:4px 12px;max-height:300px;overflow:auto;margin-top:8px}
+.project-skill-grid label{font-size:13px;overflow-wrap:anywhere}
+.project-selected-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.project-linked-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.project-linked-list li{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;overflow-wrap:anywhere;font-size:13px}
+.project-linked-list svg{color:var(--primary);flex-shrink:0;margin-top:2px}
+.project-mapping p{font-size:13px;margin:0 0 8px}
+.project-mapping .project-experience-options{margin-top:6px}
+.project-workspace-actions{padding:11px 23px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;background:#fff;position:sticky;bottom:0;z-index:1}
+.project-workspace-content form>.alert{margin:0 23px 12px}
+.project-preview .project-workspace-actions{margin:14px -23px 0}
+.project-preview .preview-list small{color:var(--muted)}
+@media(max-width:850px){
+  .project-workspace{grid-template-columns:minmax(0,1fr);gap:12px}
+  .project-directory{display:none}
+  .project-workspace .project-mobile-picker{display:block;margin:0}
+}
+@media(max-width:460px){
+  .project-workspace-head{align-items:flex-start}
+  .project-info-heading,.project-preview{padding:16px 14px 0}
+  .project-identity-fields{margin:12px 14px 0}
+  .project-tabs{padding:0 9px}
+  .project-tabs button{flex:1;padding:0 5px}
+  .project-tab-content{padding:14px;min-height:185px}
+  .project-workspace-actions{padding:8px 12px}
+  .project-preview .project-workspace-actions{margin:14px -14px 0}
+  .project-workspace-content form>.alert{margin:0 14px 10px}
+}
