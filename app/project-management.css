@@ -60,3 +60,12 @@
   .project-preview .project-workspace-actions{margin:14px -14px 0}
   .project-workspace-content form>.alert{margin:0 14px 10px}
 }
+
+.project-collection{display:grid;gap:8px;margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.project-collection-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.project-collection-summary h3,.project-collection-summary .project-selected-tags{margin:0}
+.project-collection-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.project-collection-controls .field{margin:0;min-width:0}
+.project-collection-controls button{white-space:nowrap;min-height:42px}
+.project-collection small{color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:360px){.project-collection-controls{grid-template-columns:1fr}.project-collection-controls button{justify-self:start}}

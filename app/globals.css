@@ -393,3 +393,9 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .experience-editor-sections button:hover{background:#f7f6fc}
 .experience-editor-sections button[aria-current]{color:var(--primary);border-bottom-color:var(--primary)}
 @media(max-width:460px){.experience-editor-sections{padding:0 8px}.experience-editor-sections button{font-size:13px}}
+
+.essay-writing .resume-writing-proposal{gap:8px;padding:12px 0}
+.essay-writing .resume-writing-proposal .pre{line-height:1.65;white-space:pre-wrap}
+.essay-writing .evidence-ai-actions{width:100%;justify-content:space-between}
+.essay-writing .evidence-ai-actions button{min-height:44px}
+@media(max-width:460px){.essay-writing .evidence-ai-changes{padding:10px}.essay-writing .draft-action{min-height:44px}.essay-writing .resume-writing-proposal label strong{overflow-wrap:anywhere}}

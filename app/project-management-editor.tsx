@@ -4,7 +4,7 @@ import {useEffect,useRef,useState,type FormEvent,type KeyboardEvent} from "react
 import {ArrowLeft,ArrowRight,CalendarDays,Check,Code2,Link2,Plus,Search} from "lucide-react";
 import {z} from "zod";
 import {experience,technologies,type Experience} from "../data/model";
-import {projectGroups,type ProjectGroups} from "../data/project-groups";
+import {projectCategoryLimit,projectGroupLimit,projectGroups,type ProjectGroups} from "../data/project-groups";
 import {formatProjectPeriod,projectPeriod,type ProjectPeriod} from "../data/project-periods";
 import "./project-management.css";
 import {projectCatalog,projectIdentity,projectKey,type ProjectTechnology} from "../data/project-technologies";
@@ -33,11 +33,17 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
   const [experienceQuery,setExperienceQuery]=useState("");
   const [moving,setMoving]=useState<string[]>([]);
   const [newProject,setNewProject]=useState<{group:string;project:string}|null>(null);
+  const [collection,setCollection]=useState("");
+  const [addingCollection,setAddingCollection]=useState(false);
+  const [collectionName,setCollectionName]=useState("");
   const [preview,setPreview]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const existingProject=newProject?undefined:catalog.get(selected);
   const current=newProject??existingProject;
+  const memberships=settings.groups.filter(group=>group.categories.includes(current?.group.trim()??""));
+  const eligibleCollections=settings.groups.filter(group=>!memberships.includes(group)&&group.categories.length<projectCategoryLimit);
+  const selectedCollection=eligibleCollections.find(group=>group.id===collection);
   const connected=newProject?[]:items.filter(item=>projectKey(item)===selected);
   const periodReferences=[...new Set(connected.map(item=>item.period.trim()).filter(Boolean))];
   const selectedExperiences=items.filter(item=>moving.includes(item.id));
@@ -47,7 +53,7 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
     (item.group+" "+item.project).toLowerCase().includes(projectQuery.trim().toLowerCase()));
   const savedDates=periodInputs(periods.get(selected));
   const savedChoices=catalog.get(selected)?.confirmed??[];
-  const dirty=!!newProject||moving.length>0||JSON.stringify(savedDates)!==JSON.stringify(dates)
+  const dirty=!!selectedCollection||addingCollection||!!newProject||moving.length>0||JSON.stringify(savedDates)!==JSON.stringify(dates)
     ||choices.length!==savedChoices.length||choices.some(tech=>!savedChoices.includes(tech));
   const options=[...new Set([...choices,...(existingProject?.candidates??[]),...technologies])]
     .filter(tech=>tech.toLowerCase().includes(query.trim().toLowerCase()));
@@ -64,6 +70,7 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
     setDates(periodInputs(periods.get(key)));
     setChoices(catalog.get(key)?.confirmed??[]);
     setQuery("");setExperienceQuery("");setMoving([]);setError("");
+    setCollection("");setAddingCollection(false);setCollectionName("");
     setPreview(false);
   }
 
@@ -94,8 +101,14 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
     event.preventDefault();
     if(!current)return;
     const identity=projectIdentity.safeParse(current);
-    if(!identity.success){setError("프로젝트 그룹과 이름을 입력해 주세요.");return;}
+    if(!identity.success){setError("프로젝트 분류와 이름을 입력해 주세요.");return;}
     if(newProject&&catalog.has(projectKey(identity.data))){setError("이미 등록된 프로젝트입니다. 목록에서 선택해 주세요.");return;}
+    if(addingCollection){
+      const name=collectionName.trim().toLowerCase();
+      if(!name||settings.groups.length>=projectGroupLimit||settings.groups.some(group=>group.name.toLowerCase()===name)){
+        setError("사용할 수 있는 새 모아보기 그룹 이름을 입력해 주세요.");return;
+      }
+    }
     const start=dates.start.trim();
     const end=dates.end.trim();
     if(start||end||dates.ongoing){
@@ -116,9 +129,13 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
       const values=settings.technologies.filter(item=>projectKey(item)!==key);
       const remainingPeriods=settings.periods.filter(item=>projectKey(item)!==key);
       const mapping=selectedExperiences.length?{...identity,experiences:selectedExperiences.map(({id,revision})=>({id,revision}))}:undefined;
+      const groups=addingCollection
+        ?[...settings.groups,{id:crypto.randomUUID(),name:collectionName.trim(),categories:[identity.group]}]
+        :settings.groups.map(group=>group.id===selectedCollection?.id
+          ?{...group,categories:[...group.categories,identity.group]}:group);
       const response=await fetch("/api/project-groups",{
         method:"PUT",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...settings,technologies:[...values,row],periods:confirmedPeriod?[...remainingPeriods,confirmedPeriod]:remainingPeriods,mapping}),
+        body:JSON.stringify({...settings,groups,technologies:[...values,row],periods:confirmedPeriod?[...remainingPeriods,confirmedPeriod]:remainingPeriods,mapping}),
       });
       const result=await response.json();
       if(!response.ok)throw Error((result as {error?:string}).error??"프로젝트 정보를 저장하지 못했어요.");
@@ -126,6 +143,7 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
       onSave(savedSettings,moved);
       setSelected(key);setNewProject(null);setPreview(false);setMoving([]);setProjectQuery("");
       setDates(periodInputs(confirmedPeriod??undefined));
+      setCollection("");setAddingCollection(false);setCollectionName("");
     }catch(err){setError(err instanceof Error?err.message:"프로젝트 정보를 저장하지 못했어요.");}
     finally{setBusy(false);}
   }
@@ -160,6 +178,10 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
             <h2 ref={previewHeading} tabIndex={-1}>저장 전 미리보기</h2>
             <dl className="preview-list">
               <div><dt>프로젝트</dt><dd>{current.project} <small>· {current.group}</small></dd></div>
+              <div><dt>모아보기 그룹</dt><dd>{[
+                ...memberships.map(group=>group.name),
+                addingCollection?collectionName.trim():selectedCollection?.name,
+              ].filter(Boolean).join(" · ")||"선택한 그룹 없음"}</dd></div>
               <div><dt>참여 기간</dt><dd>{formatProjectPeriod(confirmedPeriod??undefined)||"등록할 기간 없음"}</dd></div>
               <div><dt>사용 기술</dt><dd>{choices.join(" · ")||"등록할 기술 없음"}</dd></div>
               <div><dt>연결할 경험 {selectedExperiences.length}개</dt><dd>{selectedExperiences.length
@@ -178,13 +200,37 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
             {!newProject&&current.group!==current.project&&<p>{current.group}</p>}
           </header>
           {newProject&&<div className="form-grid project-identity-fields">
-            <label className="field"><span>프로젝트 그룹</span><input list="management-project-groups" maxLength={300} required
+            <label className="field"><span>프로젝트 분류</span><input list="management-project-groups" maxLength={300} required
               value={newProject.group} onChange={event=>setNewProject({...newProject,group:event.target.value})}/></label>
             <label className="field"><span>프로젝트명</span><input maxLength={300} required
               value={newProject.project} onChange={event=>setNewProject({...newProject,project:event.target.value})}/></label>
             <datalist id="management-project-groups">{[...new Set([...catalog.values()].map(item=>item.group))]
               .map(group=><option key={group} value={group}/>)}</datalist>
           </div>}
+          <section className="project-collection" aria-label="모아보기 그룹">
+            <div className="project-collection-summary">
+              <h3>모아보기 그룹</h3>
+              {memberships.length>0&&<div className="project-selected-tags">
+                {memberships.map(group=><span className="tag" key={group.id}>{group.name}</span>)}
+              </div>}
+            </div>
+            <div className="project-collection-controls">
+              {addingCollection?<label className="field"><span>새 그룹 이름</span>
+                <input required maxLength={60} placeholder="예: 해외 ODA" value={collectionName}
+                  onChange={event=>setCollectionName(event.target.value)}/>
+              </label>:<label className="field"><span>기존 그룹 선택</span>
+                <select value={selectedCollection?.id??""} onChange={event=>setCollection(event.target.value)}>
+                  <option value="">{eligibleCollections.length?"연결할 그룹 선택":"선택할 그룹 없음"}</option>
+                  {eligibleCollections.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
+                </select>
+              </label>}
+              <button type="button" className="outline" disabled={!addingCollection&&settings.groups.length>=projectGroupLimit}
+                onClick={()=>{setAddingCollection(!addingCollection);setCollection("");setCollectionName("");setError("");}}>
+                {!addingCollection&&<Plus size={16} aria-hidden="true"/>}{addingCollection?"그룹 추가 취소":"그룹 추가"}
+              </button>
+            </div>
+            <small>저장하면 같은 프로젝트 분류에 속한 경험이 왼쪽 메뉴의 모아보기에 표시돼요.</small>
+          </section>
           <div className="project-tabs" role="tablist" aria-label="프로젝트 관리 항목" ref={tabs}>
             {sections.map(({id,label,icon:Icon},index)=><button key={id} type="button" id={"project-tab-"+id}
               role="tab" aria-controls={"project-panel-"+id} aria-selected={section===id} tabIndex={section===id?0:-1}

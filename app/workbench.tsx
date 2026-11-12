@@ -749,7 +749,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
     }}>
       {evidenceStep&&evidenceFields}
       {storyStep&&<>
-      <div className="form-grid">{text("title","경험 제목",false,true)}{text("group","프로젝트 그룹",false,true)}{text("project","사업·프로젝트명",false,true)}{text("skills","핵심 역량")}<label className="field"><span>검증 상태</span><select value={draft.status} onChange={e=>set("status",e.target.value as Experience["status"])}>{states.map(s=><option key={s}>{s}</option>)}</select></label></div>
+      <div className="form-grid">{text("title","경험 제목",false,true)}{text("group","프로젝트 분류",false,true)}{text("project","사업·프로젝트명",false,true)}{text("skills","핵심 역량")}<label className="field"><span>검증 상태</span><select value={draft.status} onChange={e=>set("status",e.target.value as Experience["status"])}>{states.map(s=><option key={s}>{s}</option>)}</select></label></div>
       <datalist id="project-groups">{groups.map(g=><option key={g} value={g}/>)}</datalist>
       <datalist id="experience-projects">{projectNames.map(name=><option key={name} value={name}/>)}</datalist>
       <fieldset className="tech-field">

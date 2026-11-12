@@ -86,7 +86,7 @@ export default function EssayWriting({draft,versions,directTech,setDraft}:{
     setMessage(`일화 ${chosen.length}개를 편집 화면에 반영했어요. 저장 전 미리보기에서 확인하세요.`);
   }
 
-  return <div className="evidence-ai resume-writing">
+  return <div className="evidence-ai resume-writing essay-writing">
     <button type="button" className="draft-action" onClick={generate} disabled={!canGenerate||busy} aria-busy={busy}>
       <Sparkles size={14}/> {busy?"AI 자소서 생성 중…":"AI 자소서 문항·일화 생성"}
     </button>
