@@ -16,6 +16,7 @@ import DraftPrerequisite, {focusDraftInput} from "./draft-prerequisite";
 import {evidenceFileLimit,isSupportedEvidenceFile} from "../data/evidence-files";
 import EvidenceDraft from "./evidence-draft";
 import ResumeWriting from "./resume-writing";
+import EssayWriting from "./essay-writing";
 import ExperienceIntake from "./experience-intake";
 import EssayGuide from "./essay-guide";
 import AccountMenu, { type WorkbenchAccount } from "./account-menu";
@@ -824,6 +825,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
           message={!essayHasRoom?"채울 빈 일화가 없어요. 문항을 추가하면 다시 채울 수 있어요.":draftInputHint}
           target={essayHasRoom?(essayStep?undefined:"experience-action"):draft.essays.length<20?"experience-add-question":undefined}
           label={essayHasRoom?"행동 입력":"문항 추가로 이동"}/>}
+        <EssayWriting draft={draft} versions={legacyVersions} directTech={directTech} setDraft={setDraft}/>
         <EssayGuide/><datalist id="essay-questions">{questions.map(q=><option key={q} value={q}/>)}</datalist>
         {draft.essays.map((e,i)=>{const update=(value:Partial<typeof e>)=>set("essays",draft.essays.map((q,j)=>j===i?{...q,...value}:q));
         return <div className="essay-editor" key={i}><div className="form-grid removable"><label className="field"><span>문항</span><input required list="essay-questions" placeholder="예: 기술적 문제 해결" value={e.question} onChange={ev=>update({question:ev.target.value})}/></label><label className="field"><span>활용 여부</span><select value={e.usage} onChange={ev=>update({usage:ev.target.value as typeof e.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><button type="button" className="icon" aria-label="문항 제거" onClick={()=>set("essays",draft.essays.filter((_,j)=>j!==i))}><X size={17}/></button></div><label className="field"><span>일화</span><textarea rows={4} placeholder="예: 어떤 문제가 있었고, 내가 무엇을 바꿨으며, 어떤 결과를 확인했나요?" value={e.text} onChange={ev=>update({text:ev.target.value})}/></label></div>;})}

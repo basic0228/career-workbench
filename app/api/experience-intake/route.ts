@@ -10,6 +10,8 @@ import {
 
 import {resumeSourceKey,resumeTarget,resumeWritingInput,resumeWritingResult,type ResumeWritingInput} from "../../../data/resume-writing";
 
+import {essayQuestionKey,essayWritingInput,essayWritingResult,type EssayWritingInput} from "../../../data/essay-writing";
+
 export const dynamic="force-dynamic";
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 const fail=(error:string,status:number)=>reply({error},status);
@@ -31,10 +33,15 @@ const draftProperties=Object.fromEntries(intakeFields.keyof().options.map(field=
 ]));
 const sourceSchema=objectSchema({file:{type:"integer"},position:stringSchema,excerpt:stringSchema});
 const candidateSchema=objectSchema({...draftProperties,sources:{type:"array",items:sourceSchema}});
+const groundsSchema={type:"array",items:objectSchema({field:{type:"string",enum:resumeSourceKey.options},excerpt:stringSchema})};
 const formats={
+  essay_writing:objectSchema({
+    message:stringSchema,
+    suggestions:{type:"array",items:objectSchema({question:stringSchema,text:stringSchema,review:stringSchema,grounds:groundsSchema})},
+  }),
   resume_writing:objectSchema({suggestions:{type:"array",items:objectSchema({
     target:{type:"string",enum:resumeTarget.options},text:stringSchema,review:stringSchema,
-    grounds:{type:"array",items:objectSchema({field:{type:"string",enum:resumeSourceKey.options},excerpt:stringSchema})},
+    grounds:groundsSchema,
   })}}),
   evidence_draft:objectSchema({
     message:stringSchema,
@@ -142,6 +149,31 @@ async function draftResumeWording(key:string,roleGuide:string,input:ResumeWritin
   return reply(result.data);
 }
 
+async function draftEssay(key:string,roleGuide:string,input:EssayWritingInput){
+  const output=await analyzeWithOpenAI(key,[
+    boundary,roleGuide,
+    "한국어 자기소개서 문항과 답변 일화를 한 경험에서 최대 3개 제안한다. 직무 역량, 문제 해결, 협업·조율, 고객 피드백, 연구·학습 중 경험으로 답할 수 있는 관점만 고르고, 관점이 중복되는 문항은 하나만 남긴다.",
+    "fields는 2단계의 경험 기록이다. resume는 3단계 기본 문구와 버전별 재사용 초안이며 관점과 표현에 참고한다. 이력서에만 등장하는 행동·수치·결과는 검증된 사실로 사용하지 않는다. improve는 보강 메모다.",
+    "question은 실제 지원서에 쓸 수 있는 구체적인 질문(160자 이하)이다. 이미 일화가 작성된 existing 문항은 피한다. 답할 수 있는 빈 문항이 있으면 기존 질문을 정확히 재사용한다. 새 문항은 newQuestionSlots개 이내로 제한한다.",
+    "text는 질문에 답하는 일화(2400자 이하)다. 당시 상황, 본인의 구체적 행동, 확인할 수 있는 결과를 자연스러운 문단으로 연결한다. 팀과 개인의 역할을 분리하고 감정·동기·교훈·수치·기술·성과를 추측하지 않는다. React나 비밀·접속 정보는 출력하지 않는다.",
+    "grounds에는 fields의 background, requirements, problem, action, result 중 참고한 필드와 그 안에 연속으로 존재하는 원문 그대로의 excerpt(2~220자)를 적는다. action 또는 result를 포함하고, 최대 5개다.",
+    "확인할 항목은 review에 '확인 필요'로 시작하는 300자 이하 안내로 분리한다. 쓸 수 있는 문항이 없으면 suggestions를 비우고 message에 필요한 정보를 안내한다. 제안이 있으면 message는 빈 문자열이다.",
+  ].join("\n"),[inputText(JSON.stringify(input))],"essay_writing");
+  const result=essayWritingResult.safeParse(output);
+  const existing=new Set(input.existing.filter(item=>item.hasText).map(item=>essayQuestionKey(item.question)));
+  const blank=new Set(input.existing.filter(item=>!item.hasText).map(item=>essayQuestionKey(item.question)));
+  if(!result.success||(!result.data.suggestions.length&&!result.data.message)||
+    result.data.suggestions.filter(item=>!blank.has(essayQuestionKey(item.question))).length>input.newQuestionSlots||
+    result.data.suggestions.some(item=>{
+    const question=essayQuestionKey(item.question);
+    if(!question||existing.has(question))return true;
+    existing.add(question);
+    return !item.grounds.some(ground=>ground.field==="action"||ground.field==="result")||
+      item.grounds.some(ground=>!input.fields[ground.field].includes(ground.excerpt));
+  }))return fail("입력 내용과 연결된 자소서 제안을 읽을 수 없어요. 다시 시도해 주세요.",502);
+  return reply(result.data);
+}
+
 export async function GET(){
   const user=await getWorkbenchUser();
   if(!user)return fail("작업실에 로그인해 주세요.",401);
@@ -167,6 +199,11 @@ export async function POST(request:Request){
       if(value&&typeof value==="object"&&"mode" in value&&value.mode==="resume-writing"){
         const input=resumeWritingInput.safeParse(value);
         return input.success?await draftResumeWording(key,roleGuide,input.data):
+          fail("내가 한 행동 또는 결과를 입력한 뒤 다시 시도해 주세요.",400);
+      }
+      if(value&&typeof value==="object"&&"mode" in value&&value.mode==="essay-writing"){
+        const input=essayWritingInput.safeParse(value);
+        return input.success?await draftEssay(key,roleGuide,input.data):
           fail("내가 한 행동 또는 결과를 입력한 뒤 다시 시도해 주세요.",400);
       }
       const context=evidenceDraftContext.safeParse(value);
