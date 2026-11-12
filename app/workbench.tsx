@@ -241,7 +241,7 @@ export default function Workbench({initial,account,legacyLinks}: {
     try {await navigator.clipboard.writeText(value);notify("문장을 복사했습니다.");}
     catch {notify("자동 복사에 실패했어요. 문장을 선택해 직접 복사해 주세요.","error");}
   }
-  function reviewDraft(action:"preview"|"essay"|"skip") {
+  function reviewDraft(action:"preview"|"next"|"skip") {
     if(!draft)return false;
     if(draft.refs.length+(attachmentDraft?.files.length??0)>20){
       setError("근거 링크와 파일을 합쳐 20개까지 연결할 수 있어요.");return false;
@@ -250,7 +250,7 @@ export default function Workbench({initial,account,legacyLinks}: {
     if(!parsed.success){setError("필수 입력값, 글자 수와 근거 링크 형식을 확인해 주세요.");return false;}
     setDraft(action==="preview"?parsed.data:{...parsed.data,essays:draft.essays});
     setOmitEssays(action==="skip");
-    setError("");setPreview(action!=="essay");
+    setError("");setPreview(action!=="next");
     return true;
   }
   async function save() {
@@ -519,14 +519,16 @@ const experienceExamples={
 } satisfies Partial<Record<keyof Experience,string>>;
 
 function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSave,busy,error,groups,experiences,managedProjects,projectTech,projectPeriod,activeVersions,pendingFiles,guided=false,onSelectPending,onRemovePending}:{
-  draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;omitEssays:boolean;onReview:(action:"preview"|"essay"|"skip")=>boolean;
+  draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;omitEssays:boolean;onReview:(action:"preview"|"next"|"skip")=>boolean;
   onBack:()=>void;onClose:()=>void;onSave:()=>void;busy:boolean;error:string;groups:string[];experiences:Experience[];managedProjects:ProjectTechnology[];projectTech?:ProjectTechnology["tech"];projectPeriod?:string;activeVersions:DocumentVersion[];
   pendingFiles?:File[];guided?:boolean;onSelectPending:(files:File[])=>void;onRemovePending:(file:File)=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [step,setStep]=useState(guided?1:2);
   const evidenceStep=step===1;
-  const essayStep=step===3;
+  const resumeStep=step===3;
+  const essayStep=step===4;
+  const storyStep=step===2;
   const legacyVersions=versions.flatMap(preset=>{
     const active=activeVersions.find(version=>version.id===preset.key);
     return active?[{key:preset.key,title:active.title}]:[];
@@ -693,7 +695,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
           draft={draft} pendingFiles={pendingFiles} setDraft={setDraft} review={false}/>
       </section>;
   return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <div className="editor-head"><div><div className="eyebrow">{preview?"저장 전 확인":guided?`경험 추가 · ${step} / 3`:"경험 편집"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":evidenceStep?"근거 준비":essayStep?"자기소개서 작성":guided?"경험 작성":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
+    <div className="editor-head"><div><div className="eyebrow">{preview?"저장 전 확인":guided?`경험 추가 · ${step} / 4`:"경험 편집"}</div><h2 id="editor-title">{preview?"저장 전 미리보기":evidenceStep?"근거 준비":essayStep?"자기소개서 작성":resumeStep?"이력서 문장과 버전":guided?"경험 작성":experiences.some(item=>item.id===draft.id)?"경험 수정":"경험 추가"}</h2></div><button type="button" className="icon" disabled={busy} aria-label="닫기" onClick={onClose}><X size={22}/></button></div>
     {preview?<div className="editor-body">
       <div className="preview-intro"><h3>{draft.title}</h3><p>{draft.group} · {draft.project} · {projectPeriod||"프로젝트 기간 확인 필요"}</p><p>{draft.skills}</p>{!!projectTech?.length&&<p>프로젝트 사용 기술 · {projectTech.join(" · ")}</p>}{directTech.length>0&&<p>직접 사용한 기술 · {directTech.join(" · ")}</p>}<Badge value={draft.status}/></div>
       <dl className="preview-list">{[...storyFields,["location","근거 위치"],["resume","이력서 기본 문장"],["improve","보강할 내용"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{String(draft[key as keyof Experience]||"—")}</dd></div>)}
@@ -716,11 +718,11 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         }
         setStep(2);return;
       }
-      const action=guided&&!essayStep?"essay":"preview";
-      if(onReview(action)&&action==="essay")setStep(3);
+      const action=guided&&!essayStep?"next":"preview";
+      if(onReview(action)&&action==="next")setStep(step+1);
     }}>
       {evidenceStep&&evidenceFields}
-      {!evidenceStep&&!essayStep&&<>
+      {storyStep&&<>
       <div className="form-grid">{text("title","경험 제목",false,true)}{text("group","프로젝트 그룹",false,true)}{text("project","사업·프로젝트명",false,true)}{text("skills","핵심 역량")}<label className="field"><span>검증 상태</span><select value={draft.status} onChange={e=>set("status",e.target.value as Experience["status"])}>{states.map(s=><option key={s}>{s}</option>)}</select></label></div>
       <datalist id="project-groups">{groups.map(g=><option key={g} value={g}/>)}</datalist>
       <datalist id="experience-projects">{projectNames.map(name=><option key={name} value={name}/>)}</datalist>
@@ -764,8 +766,9 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         </div>
 
       </section>
-      <section className="experience-output">
-        <div className="editor-draft-heading"><h3>이력서 문장과 버전</h3>
+      </>}
+      {(!guided||resumeStep)&&<section className="experience-output">
+        <div className="editor-draft-heading">{!resumeStep&&<h3>이력서 문장과 버전</h3>}
           <div className="editor-draft-tools">
             <button className="draft-action" type="button" disabled={!hasDraftSource||!resumeHasRoom} aria-describedby={!hasDraftSource||!resumeHasRoom?"resume-draft-prerequisite":undefined} onClick={fillResume}><Sparkles size={14}/> 이력서 초안 채우기</button>
             <DraftFillHelp label="이력서 초안 채우기 안내">
@@ -776,12 +779,11 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         </div>
         {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
           message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
-          target={resumeHasRoom?"experience-action":undefined} label="행동 입력"/>}
+          target={resumeHasRoom&&!resumeStep?"experience-action":undefined} label="행동 입력"/>}
         {text("resume","기본 문장",true)}
         {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
         return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
-      </section>
-      </>}
+      </section>}
       {(!guided||essayStep)&&<section className={essayStep?"experience-essay-step":"experience-output"}>
         <div className="editor-draft-heading"><h3>자기소개서 문항과 일화</h3>
           <div className="editor-draft-tools">
@@ -804,12 +806,12 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       {error&&<p className="alert" role="alert">{error}</p>}
       <div className="editor-actions">
         <button className="outline" type="button"
-          aria-label={guided&&!evidenceStep?(essayStep?"경험 작성으로 돌아가기":"근거 준비로 돌아가기"):undefined}
+          aria-label={guided&&!evidenceStep?(essayStep?"이력서 문장과 버전으로 돌아가기":resumeStep?"경험 작성으로 돌아가기":"근거 준비로 돌아가기"):undefined}
           onClick={guided&&!evidenceStep?()=>setStep(step-1):onClose}>
           {guided&&!evidenceStep?<><ArrowLeft size={15} aria-hidden="true"/> 이전</>:"취소"}
         </button>
         <div className="action-side">
-          {guided&&!evidenceStep&&<button className="quiet step-skip" type="button"
+          {guided&&(resumeStep||essayStep)&&<button className="quiet step-skip" type="button"
             aria-label={draft.essays.length?"자소서 제외하고 저장":undefined}
             onClick={event=>{
               if(essayStep||event.currentTarget.form?.reportValidity())onReview("skip");
@@ -817,7 +819,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
             {draft.essays.length?"자소서 제외":"자소서는 나중에"}
           </button>}
           <button className="primary" type="submit">
-            {evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):guided?(essayStep?"미리보기":"자소서 작성"):"저장 전 미리보기"}
+            {evidenceStep?(attachmentCount||draft.location.trim()?"경험 작성":"건너뛰기"):guided?(essayStep?"미리보기":resumeStep?"자소서 작성":"이력서 작성"):"저장 전 미리보기"}
             <ArrowRight size={16} aria-hidden="true"/>
           </button>
         </div>
