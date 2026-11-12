@@ -11,7 +11,7 @@ import {prepareIntakeFiles} from "./intake-files";
 
 const endpoint="/api/experience-intake";
 const fields={
-  title:"경험 제목",project:"사업·프로젝트명",period:"경험 기간",skills:"핵심 역량",
+  title:"경험 제목",project:"사업·프로젝트명",period:"기간 참고 기록",skills:"핵심 역량",
   background:"배경",requirements:"고객 요구사항",problem:"문제",action:"내가 한 행동",
   result:"확인 가능한 결과",resume:"이력서 기본 문장",location:"근거 위치",improve:"보강할 내용",
 } as const;

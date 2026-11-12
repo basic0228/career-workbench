@@ -9,6 +9,7 @@ export const paperExperience=z.object({
   title:z.string().max(300),project:z.string().max(300),period:z.string().max(300),
   action:z.string().max(12000),result:z.string().max(12000),sentence:z.string().max(12000),
   projectGroup:z.string().max(300).optional(),
+  projectPeriod:z.string().max(40).optional(),
   projectTech:z.array(z.enum(technologies)).max(technologies.length).optional(),
   tech:z.array(z.enum(technologies)).max(technologies.length).optional(),
 });

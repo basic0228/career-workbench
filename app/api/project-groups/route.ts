@@ -12,7 +12,7 @@ export async function GET() {
   if(!user)return reply({error:"작업실에 로그인해 주세요."},401);
   const [record]=await getDb().select({data:projectGroupSettings.data}).from(projectGroupSettings)
     .where(eq(projectGroupSettings.owner,user.userId));
-  return reply(record?projectGroups.parse(JSON.parse(record.data)):user.legacy?defaultProjectGroups:{groups:[],technologies:[],revision:0});
+  return reply(record?projectGroups.parse(JSON.parse(record.data)):user.legacy?defaultProjectGroups:{groups:[],technologies:[],periods:[],revision:0});
 }
 
 export async function PUT(request:Request) {
@@ -29,9 +29,15 @@ export async function PUT(request:Request) {
   const item=parsed.data;
   const db=getDb();
   const matchingRevision=and(eq(projectGroupSettings.owner,user.userId),eq(projectGroupSettings.revision,item.revision));
-  if(item.revision>0&&!Object.hasOwn(value as object,"technologies")){
+  const includesTechnologies=Object.hasOwn(value as object,"technologies");
+  const includesPeriods=Object.hasOwn(value as object,"periods");
+  if(item.revision>0&&(!includesTechnologies||!includesPeriods)){
     const [record]=await db.select({data:projectGroupSettings.data}).from(projectGroupSettings).where(matchingRevision);
-    if(record)item.technologies=projectGroups.parse(JSON.parse(record.data)).technologies;
+    if(record){
+      const previous=projectGroups.parse(JSON.parse(record.data));
+      if(!includesTechnologies)item.technologies=previous.technologies;
+      if(!includesPeriods)item.periods=previous.periods;
+    }
   }
   const saved={...item,revision:item.revision+1};
   const row={owner:user.userId,data:JSON.stringify(saved),revision:saved.revision};

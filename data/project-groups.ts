@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {projectPeriods} from "./project-periods";
 import {projectTechnologies} from "./project-technologies";
 
 export const projectGroupLimit=20;
@@ -17,6 +18,7 @@ export const projectGroups=z.object({
     .refine(groups=>new Set(groups.map(group=>group.name.toLowerCase())).size===groups.length,
       "그룹 이름은 서로 다르게 입력해 주세요."),
   technologies:projectTechnologies.default([]),
+  periods:projectPeriods.default([]),
   revision:z.number().int().nonnegative(),
 });
 export type ProjectGroups=z.infer<typeof projectGroups>;
@@ -28,5 +30,6 @@ export const defaultProjectGroups:ProjectGroups={
     categories:["세네갈 국회","우즈베키스탄 국회","키르기스스탄 국회"],
   }],
   technologies:[],
+  periods:[],
   revision:0,
 };

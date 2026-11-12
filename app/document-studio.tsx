@@ -8,6 +8,7 @@ import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolv
 import type {Experience} from "../data/model";
 import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
 import {documentAnswers,resolveEssaySource,type EssayAnswer} from "../data/document-essays";
+import {formatProjectPeriod,type ProjectPeriod} from "../data/project-periods";
 import {personalProjectTech,projectKey,type ProjectTechnology} from "../data/project-technologies";
 import {paperProjects,projectSkills,savedDocumentData,type PaperExperience,type PaperProjects,type SavedDocument} from "../data/saved-documents";
 import DocumentEssayEditor from "./document-essay-editor";
@@ -25,8 +26,8 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
-export default function DocumentStudio({items,projectTechnologies,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
-  items:Experience[];projectTechnologies?:ProjectTechnology[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
+export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
+  items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
   initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
 }) {
   const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??"resume");
@@ -41,6 +42,7 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
   const [profileError,setProfileError]=useState(false);
   const [draft,setDraft]=useState<DocumentOutput|null>(null);
   const [reviewed,setReviewed]=useState(false);
+  const [refreshProjects,setRefreshProjects]=useState(false);
   const [pickExperience,setPickExperience]=useState("");
   const [busy,setBusy]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false);
@@ -53,7 +55,7 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
   const started=useRef(false);
   const editBaseline=useRef({title:documentTitle,initialTitle:documentTitle,template,output:""});
   const dirty=!!draft&&(JSON.stringify(draft)!==editBaseline.current.output
-    ||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
+    ||refreshProjects||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
   useEffect(()=>{
     onDirtyChange(dirty);
     return ()=>onDirtyChange(false);
@@ -79,23 +81,33 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
   const answers=draft?.essayAnswers??documentAnswers(existing);
   const changedSources=answers.flatMap(answer=>answer.sources).filter(source=>resolveEssaySource(source,items).status!=="same").length;
   const name=common?.name??current.name;
-  const liveTechById=new Map(items.map(item=>[item.id,item.tech]));
-  const savedSnapshots=(initialDocument?.experiences??[]).map(item=>({
-    ...item,tech:item.tech??liveTechById.get(item.id)??[],
-  }));
-  const savedIds=new Set(savedSnapshots.map(item=>item.id));
+  const liveById=new Map(items.map(item=>[item.id,item]));
   const projectTechByKey=new Map(projectTechnologies?.map(item=>[projectKey(item),item.tech]));
+  const projectPeriodByKey=new Map(projectPeriods?.map(item=>[projectKey(item),formatProjectPeriod(item)]));
+  const savedSnapshots=(initialDocument?.experiences??[]).map(item=>{
+    const live=liveById.get(item.id);
+    const snapshot={...item,tech:item.tech??live?.tech??[]};
+    if(!refreshProjects)return snapshot;
+    const group=item.projectGroup??(live?.project===item.project?live.group:undefined);
+    if(group===undefined)return snapshot;
+    const key=projectKey({group,project:item.project});
+    return {...snapshot,projectTech:projectTechByKey.get(key)??item.projectTech,
+      projectPeriod:projectPeriodByKey.get(key)??item.projectPeriod};
+  });
+  const savedIds=new Set(savedSnapshots.map(item=>item.id));
   const legacyProjects=new Set(savedSnapshots.filter(item=>item.projectGroup===undefined).map(item=>item.project));
   const liveSnapshots=resolveDocument({...current,experienceIds},items).flatMap(([,entries])=>
     entries.filter(item=>!savedIds.has(item.id)).map(item=>{
       const confirmed=projectTechByKey.get(projectKey(item))??[];
       return {
-        id:item.id,title:item.title,project:item.project,period:item.period,action:item.action,result:item.result,
+        id:item.id,title:item.title,project:item.project,period:"",action:item.action,result:item.result,
         projectGroup:legacyProjects.has(item.project)?undefined:item.group,projectTech:confirmed,
+        projectPeriod:projectPeriodByKey.get(projectKey(item)),
         sentence:documentSentence(current,item),tech:personalProjectTech(item,confirmed),
       };
     }));
-  const waitingForProjectTech=!projectTechnologies&&liveSnapshots.length>0;
+  const projectsLoaded=!!projectTechnologies&&!!projectPeriods;
+  const waitingForProjectInfo=!projectsLoaded&&(liveSnapshots.length>0||refreshProjects);
   const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots]);
   const addableExperiences=items.filter(item=>!experienceIds.includes(item.id));
   const count=projects.reduce((total,[,entries])=>total+entries.length,0);
@@ -141,7 +153,7 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
   }
   function review(event:FormEvent) {
     event.preventDefault();
-    if(waitingForProjectTech){setError("프로젝트 기술을 불러온 뒤 다시 시도해 주세요.");return;}
+    if(waitingForProjectInfo){setError("프로젝트 정보를 불러온 뒤 다시 시도해 주세요.");return;}
     if(!count){setError("문서에 포함할 경험을 하나 이상 추가해 주세요.");return;}
     const exceeded=draft?.essayAnswers?.find(answer=>answer.characterLimit>0&&Array.from(answer.text).length>answer.characterLimit);
     if(exceeded){setError("‘"+exceeded.question+"’의 글자 수 제한을 확인해 주세요.");return;}
@@ -150,7 +162,7 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
     setDraft(parsed.data);setReviewed(true);setError("");
   }
   async function saveOutput() {
-    if(!draft||!reviewed||busy||waitingForProjectTech)return;
+    if(!draft||!reviewed||busy||waitingForProjectInfo)return;
     setBusy(true);setError("");
     try{
       const experienceIds=projects.flatMap(([,entries])=>entries.map(item=>item.id));
@@ -163,14 +175,14 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
       const data=await response.json();
       if(!response.ok)throw Error((data as {error?:string}).error??"문서를 저장하지 못했습니다.");
       const output=savedDocumentData.parse(data);
-      setDraft(null);setReviewed(false);onDocumentSaved(output);
+      setDraft(null);setReviewed(false);setRefreshProjects(false);onDocumentSaved(output);
     } catch(err){setError(err instanceof Error?err.message:"문서를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
   function cancelEdit() {
     if(dirty&&!window.confirm("문서의 변경사항을 버릴까요?"))return;
     setDocumentTitle(editBaseline.current.title);setTemplate(editBaseline.current.template);
-    setDraft(null);setReviewed(false);setError("");
+    setDraft(null);setReviewed(false);setRefreshProjects(false);setError("");
   }
   function moveProject(index:number,direction:-1|1) {
     update("experienceIds",moved(projects,index,direction).flatMap(([,entries])=>entries.map(item=>item.id)));
@@ -181,7 +193,7 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
 
   const exportTitle=[name,documentKinds[kind],documentTitle.trim()||current.title].join(" - ");
   const canEdit=ready&&loaded&&(kind!=="resume"||!!profile||!!initialDocument);
-  const availableForOutput=canEdit&&!!count&&!waitingForProjectTech;
+  const availableForOutput=canEdit&&!!count&&!waitingForProjectInfo;
   const exportDisabled=!availableForOutput||!!(draft&&!reviewed);
   useEffect(()=>{
     if(startEditing&&canEdit&&!started.current){started.current=true;editOutput();}
@@ -236,12 +248,14 @@ export default function DocumentStudio({items,projectTechnologies,ready,saved,on
         </div>
       </aside>
       <div className="studio-work">
-        {waitingForProjectTech&&<p className="studio-hint">프로젝트 기술을 불러오면 문서를 저장하거나 출력할 수 있어요.</p>}
+        {waitingForProjectInfo&&<p className="studio-hint">프로젝트 정보를 불러오면 문서를 저장하거나 출력할 수 있어요.</p>}
         {error&&<p className="alert" role="alert">{error}</p>}
         {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
         {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본을 문서 편집에서 확인해 주세요.</p>}
         {draft&&!reviewed&&<form className="panel output-editor" ref={editorRef} onSubmit={review}>
           <h2>문서 정보와 출력 순서</h2>
+          {initialDocument&&<label className="studio-hint"><input type="checkbox" checked={refreshProjects} disabled={!projectsLoaded}
+            onChange={event=>setRefreshProjects(event.target.checked)}/> 최신 프로젝트 기간·기술 가져오기</label>}
           <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
           <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
@@ -331,7 +345,8 @@ function DocumentPaper({version,kind,template,projects,common,profileAsOf,answer
         <h3>{compact?"주요 프로젝트":"프로젝트별 수행 내용"}</h3>
         {projects.map(([project,entries,key],index)=>{
           const periods=[...new Set(entries.map(item=>item.period.split("\n")[0]).filter(Boolean))];
-          const groupPeriod=compact||periods.length===1?periods.join(" · "):"";
+          const confirmedPeriod=entries.find(item=>item.projectPeriod)?.projectPeriod;
+          const groupPeriod=confirmedPeriod??(compact||periods.length===1?periods.join(" · "):"");
           return <section className="doc-project" key={key}>
             <div className={template==="scan"?"doc-scan-project-head":"doc-project-head"}>
               {template==="scan"&&<span className="doc-scan-number" aria-hidden="true">{String(index+1).padStart(2,"0")}</span>}
