@@ -8,7 +8,7 @@ import DocumentManager from "./document-manager";
 import VersionEditor from "./version-editor";
 import ResumeProfileCard from "./resume-profile";
 import ProjectGroupEditor from "./project-group-editor";
-import ProjectTechnologyEditor from "./project-technology-editor";
+import ProjectManagementEditor from "./project-management-editor";
 import {formatProjectPeriod} from "../data/project-periods";
 import {personalProjectTech,projectKey,type ProjectTechnology} from "../data/project-technologies";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
@@ -60,7 +60,7 @@ export default function Workbench({initial,account,legacyLinks}: {
   const [collectionId,setCollectionId] = useState("");
   const [groupSettings,setGroupSettings] = useState<ProjectGroups|null>(null);
   const [groupEditor,setGroupEditor] = useState(false);
-  const [technologyEditor,setTechnologyEditor] = useState<string|null>(null);
+  const [projectEditor,setProjectEditor] = useState<string|null>(null);
   const [groupLoadError,setGroupLoadError] = useState(false);
   const [groupLoadAttempt,setGroupLoadAttempt] = useState(0);
   const [selected,setSelected] = useState("");
@@ -168,7 +168,7 @@ export default function Workbench({initial,account,legacyLinks}: {
       .catch(()=>{if(active)setLoadError("저장된 기록을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");});
     return ()=>{active=false;};
   },[initial]);
-  const allGroups=[...new Set(items.map(i=>i.group))];
+  const allGroups=[...new Set([...items.map(i=>i.group),...(groupSettings?.technologies.map(i=>i.group)??[])])];
   const item=items.find(i=>i.id===selected);
   const projectTechByKey=new Map(groupSettings?.technologies.map(entry=>[projectKey(entry),entry.tech]));
   const projectPeriodsByKey=new Map(groupSettings?.periods.map(entry=>[projectKey(entry),formatProjectPeriod(entry)]));
@@ -295,7 +295,7 @@ export default function Workbench({initial,account,legacyLinks}: {
       <nav aria-label="프로젝트">{allGroups.map((g,i)=><button key={g} className={group===g?"active":""} onClick={()=>go("list",g)}><span className={`dot tone${i%5}`}/>{g}</button>)}
         {groupSettings?.groups.map(entry=><button key={entry.id} className={collectionId===entry.id?"active":""}
           onClick={()=>go("list","",entry.id)}><Layers3 size={17}/><span>{entry.name} 모아보기</span></button>)}
-        {groupSettings&&<button type="button" disabled={!ready} onClick={()=>{setSide(false);setTechnologyEditor("");}}><Code2 size={17}/> 프로젝트 기간·기술 관리</button>}
+        {groupSettings&&<button type="button" disabled={!ready} onClick={()=>{setSide(false);setProjectEditor("");}}><Code2 size={17}/> 프로젝트 관리</button>}
         {groupLoadError&&<button type="button" onClick={()=>{setGroupLoadError(false);setGroupLoadAttempt(value=>value+1);}}>프로젝트 설정 다시 불러오기</button>}
       </nav>
       <div className="side-foot"><LockKeyhole size={16}/><span>개인 작업 공간<small>본인만 열람 가능</small></span></div>
@@ -321,7 +321,7 @@ export default function Workbench({initial,account,legacyLinks}: {
         <div className="details-meta"><Badge value={item.status}/><span>마지막 수정 {item.updated}</span></div>
         <div className="details-meta"><strong>프로젝트 사용 기술</strong>
           {itemProjectTech?.length?itemProjectTech.map(tech=><span key={tech} className="tag">{tech}</span>):<span>{itemProjectTech?"등록된 기술 없음":"확인 필요"}</span>}
-          <button type="button" className="quiet" disabled={!groupSettings||!ready} onClick={()=>setTechnologyEditor(projectKey(item))}><Settings size={14}/> 프로젝트 정보 관리</button>
+          <button type="button" className="quiet" disabled={!groupSettings||!ready} onClick={()=>setProjectEditor(projectKey(item))}><Settings size={14}/> 프로젝트 정보 관리</button>
         </div>
         {itemDirectTech.length>0&&<div className="details-meta"><strong>직접 사용한 기술</strong>
           {itemDirectTech.map(tech=><span key={tech} className="tag">{tech}</span>)}
@@ -423,14 +423,19 @@ export default function Workbench({initial,account,legacyLinks}: {
       <footer>CAREER WORKBENCH <span>·</span> 개인 경력 아카이브</footer>
       </div>
     </main>
-    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} omitEssays={omitEssays} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={closeExperience} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} projectTech={projectTechByKey.get(projectKey(draft))} projectPeriod={projectPeriodsByKey.get(projectKey(draft))} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
+    {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} omitEssays={omitEssays} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={closeExperience} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} managedProjects={groupSettings?.technologies??[]} projectTech={projectTechByKey.get(projectKey(draft))} projectPeriod={projectPeriodsByKey.get(projectKey(draft))} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
       onRemovePending={file=>setAttachmentDraft(previous=>previous?{...previous,files:previous.files.filter(item=>item!==file)}:null)}/>}
     {versionEditor&&<VersionEditor initial={versionEditor} items={items} versions={savedVersions} onClose={()=>setVersionEditor(null)} onSave={acceptVersion}/>}
     {deleteVersion&&<VersionDelete version={deleteVersion} onClose={()=>setDeleteVersion(null)} onDelete={acceptVersionDeletion}/>}
     {groupEditor&&groupSettings&&<ProjectGroupEditor initial={groupSettings} categories={allGroups}
       onClose={()=>setGroupEditor(false)} onSave={acceptProjectGroups}/>}
-    {technologyEditor!==null&&groupSettings&&<ProjectTechnologyEditor settings={groupSettings} items={items} initialProject={technologyEditor}
-      onClose={()=>setTechnologyEditor(null)} onSave={value=>{setGroupSettings(value);setTechnologyEditor(null);notify("프로젝트 정보를 저장했습니다.");}}/>}
+    {projectEditor!==null&&groupSettings&&<ProjectManagementEditor settings={groupSettings} items={items} initialProject={projectEditor}
+      onClose={()=>setProjectEditor(null)} onSave={(value,moved)=>{
+        setGroupSettings(value);setProjectEditor(null);
+        const byId=new Map(moved.map(item=>[item.id,item]));
+        if(byId.size)setItems(previous=>previous.map(item=>byId.get(item.id)??item));
+        notify(moved.length?`프로젝트 정보를 저장하고 경험 ${moved.length}개를 옮겼습니다.`:"프로젝트 정보를 저장했습니다.");
+      }}/>}
   </div>;
 }
 
@@ -507,9 +512,9 @@ const experienceExamples={
   resume:"예: 외부 API 실패 이력과 재처리 흐름을 구현해 운영자가 요청 상태를 확인할 수 있도록 개발.",
 } satisfies Partial<Record<keyof Experience,string>>;
 
-function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSave,busy,error,groups,experiences,projectTech,projectPeriod,activeVersions,pendingFiles,guided=false,onSelectPending,onRemovePending}:{
+function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSave,busy,error,groups,experiences,managedProjects,projectTech,projectPeriod,activeVersions,pendingFiles,guided=false,onSelectPending,onRemovePending}:{
   draft:Experience;setDraft:(item:Experience|((previous:Experience|null)=>Experience|null))=>void;preview:boolean;omitEssays:boolean;onReview:(action:"preview"|"essay"|"skip")=>boolean;
-  onBack:()=>void;onClose:()=>void;onSave:()=>void;busy:boolean;error:string;groups:string[];experiences:Experience[];projectTech?:ProjectTechnology["tech"];projectPeriod?:string;activeVersions:DocumentVersion[];
+  onBack:()=>void;onClose:()=>void;onSave:()=>void;busy:boolean;error:string;groups:string[];experiences:Experience[];managedProjects:ProjectTechnology[];projectTech?:ProjectTechnology["tech"];projectPeriod?:string;activeVersions:DocumentVersion[];
   pendingFiles?:File[];guided?:boolean;onSelectPending:(files:File[])=>void;onRemovePending:(file:File)=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
@@ -532,7 +537,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
   const canReview=hasReviewContent(reviewSnapshot(draft));
   const draftInputHint="행동이나 결과를 하나 이상 입력하면 채울 수 있어요.";
   const directTech=personalProjectTech(draft,projectTech??[]);
-  const projectNames=[...new Set(experiences.filter(item=>item.group.trim()===draft.group.trim()).map(item=>item.project))];
+  const projectNames=[...new Set([...experiences,...managedProjects].filter(item=>item.group.trim()===draft.group.trim()).map(item=>item.project))];
   useEffect(()=>{latestDraft.current=draft;},[draft]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -717,7 +722,7 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
         <legend>프로젝트 기간 및 사용 기술</legend>
         <p className="studio-hint">{projectPeriod||"프로젝트 기간 확인 필요"}</p>
         {projectTech?.length?<div className="details-meta">{projectTech.map(tech=><span className="tag" key={tech}>{tech}</span>)}</div>
-          :<small>프로젝트 기간·기술 관리에서 이 프로젝트의 기술을 등록할 수 있어요.</small>}
+          :<small>프로젝트 관리에서 이 프로젝트의 기술을 등록할 수 있어요.</small>}
         {!!projectTech?.length&&<details className="tech-more"><summary>내가 직접 사용한 기술 <small>{directTech.length?directTech.length+"개 선택":"선택 사항"}</small></summary>
           <div className="tech-options">{projectTech.map(tech=><label key={tech}><input type="checkbox" checked={directTech.includes(tech)}
             onChange={event=>set("directTech",event.target.checked?[...(draft.directTech??[]),tech]:(draft.directTech??[]).filter(value=>value!==tech))}/>{tech}</label>)}</div>

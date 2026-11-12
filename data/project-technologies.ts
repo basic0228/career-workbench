@@ -2,14 +2,13 @@ import {z} from "zod";
 import {technologies,type Experience} from "./model";
 
 const projectName=z.string().trim().min(1).max(300);
-export const projectTechnology=z.object({
-  group:projectName,
-  project:projectName,
+export const projectIdentity=z.object({group:projectName,project:projectName});
+export const projectTechnology=projectIdentity.extend({
   tech:z.array(z.enum(technologies)).max(technologies.length)
     .refine(values=>new Set(values).size===values.length),
 });
 export type ProjectTechnology=z.infer<typeof projectTechnology>;
-type ProjectIdentity=Pick<ProjectTechnology,"group"|"project">;
+export type ProjectIdentity=z.infer<typeof projectIdentity>;
 export const projectKey=({group,project}:ProjectIdentity)=>JSON.stringify([group.trim(),project.trim()]);
 
 export const projectTechnologies=z.array(projectTechnology).max(250)

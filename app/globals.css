@@ -371,3 +371,8 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
   .mobile-compare-sentence .icon{min-width:40px;min-height:40px}
   .mobile-compare-sentence p{overflow-wrap:anywhere}
 }
+
+.project-experience-options{max-height:240px;overflow:auto;display:grid;gap:4px}
+.project-experience-options label{display:flex;align-items:flex-start;gap:8px;padding:8px;border-bottom:1px solid var(--line)}
+.project-experience-options label input{margin-top:.3em;flex-shrink:0}
+.project-experience-options label small{display:block;color:var(--muted)}
