@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {questionReviewData} from "./experience-question-review";
 
 export const versions = [
   { key: "base", platform: "사람인", title: "통합본", focus: "공공·ODA·AI 연구를 한 흐름으로" },
@@ -32,6 +33,7 @@ export const experience = z.object({
   variants: z.object({ base: variant, backend: variant, web: variant, wanted: variant }),
   essays: z.array(z.object({question: line.trim().min(1),usage:z.enum(usage),text:body})).max(20),
   updated: line, revision: z.number().int().nonnegative(),
+  questionReview: questionReviewData.optional(),
 });
 export type Experience = z.infer<typeof experience>;
 export function newExperience(group = ""): Experience {

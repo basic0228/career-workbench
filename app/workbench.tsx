@@ -18,6 +18,8 @@ import EvidenceDraft from "./evidence-draft";
 import ResumeWriting from "./resume-writing";
 import EssayWriting from "./essay-writing";
 import ExperienceIntake from "./experience-intake";
+import ExperienceQuestionReview from "./experience-question-review";
+import {isQuestionReviewed,sortQuestionReviewExperiences} from "../data/experience-question-review";
 import EssayGuide from "./essay-guide";
 import AccountMenu, { type WorkbenchAccount } from "./account-menu";
 import {documentVersion,versionWording,type DocumentVersion} from "../data/documents";
@@ -25,7 +27,7 @@ import {hasReviewContent,reviewChecklist,reviewSnapshot} from "../data/experienc
 import {projectGroups,type ProjectGroups} from "../data/project-groups";
 import { experience, newExperience, questions, states, usage, versions, type Experience } from "../data/model";
 
-const tracks = { list:"경험 목록", projects:"프로젝트 관리", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검증·보강", documents:"문서 만들기" };
+const tracks = { list:"경험 목록", projects:"프로젝트 관리", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검토 및 보완", documents:"문서 만들기" };
 type Track = keyof typeof tracks;
 const recoverableDraft=experience.extend({
   title:z.string(),group:z.string(),project:z.string(),
@@ -44,8 +46,7 @@ const navigation = [
   {id:"essays",icon:BookOpen},
   {id:"documents",icon:FileText},
 ] as const;
-const storyFields = [["background","배경"],["requirements","고객 요구사항"],["problem","문제"],["action","내가 한 행동"],["result","확인 가능한 결과"]] as const;
-const isPending = (item: Experience) => item.status !== "근거 확인" || !!item.improve.trim();
+const storyFields = [["background","배경"],["requirements","고객 요구사항"],["problem","문제"],["action","내가 한 행동"],["result","성과 및 결과"]] as const;
 
 function Badge({value}: {value:string}) {
   return <span className={`badge ${["근거 확인","사용 중","재직 중"].includes(value)?"green":value==="진행 중"?"blue":value==="확인 필요"?"amber":""}`}>{value}</span>;
@@ -70,6 +71,7 @@ export default function Workbench({account,legacyLinks}: {
   const [detailTab,setDetailTab] = useState("story");
   const [deleteExperience,setDeleteExperience]=useState<Experience|null>(null);
   const [draft,setDraft] = useState<Experience|null>(null);
+  const [questionReview,setQuestionReview]=useState<Experience|null>(null);
   const [attachmentDraft,setAttachmentDraft]=useState<{files:File[];onSaved?:()=>void;guided?:boolean}|null>(null);
   const [recovery,setRecovery]=useState<Recovery|null>(null);
   const baseline=useRef("");
@@ -180,7 +182,8 @@ export default function Workbench({account,legacyLinks}: {
   const collection=groupSettings?.groups.find(entry=>entry.id===collectionId);
   const visible=items.filter(i=>(!group||group===i.group)&&(!collection||collection.categories.includes(i.group))&&
     (!status||status===i.status)&&(!query||[i.title,i.project,i.group,i.skills,i.tech.join(" "),projectTechByKey.get(projectKey(i))?.join(" "),i.action].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
-  const displayed=track==="review"?visible.filter(isPending):visible;
+  const displayed=track==="review"?sortQuestionReviewExperiences(visible):visible;
+  const unreviewed=displayed.filter(item=>!isQuestionReviewed(item));
 
   function go(next:Track, nextGroup="", nextCollection="", initialProject="") {
     if(track==="projects"&&projectDirty&&next!=="projects"&&!window.confirm("프로젝트의 변경사항을 버리고 이동할까요?"))return;
@@ -358,11 +361,11 @@ export default function Workbench({account,legacyLinks}: {
         })}</div></>}
         {detailTab==="essay"&&<div className="stack">{item.essays.length?item.essays.map((e,i)=><section className="panel" key={i}><div className="section-line"><h2>{e.question}</h2><Badge value={e.usage}/></div><p className="pre">{e.text||"일화 미작성"}</p>{e.text&&<button className="outline" onClick={()=>copy(e.text)}><Copy size={15}/> 일화 복사</button>}</section>):<Empty>연결된 자소서 문항이 없습니다. 경험 수정에서 문항과 일화를 추가할 수 있습니다.</Empty>}</div>}
       </> : <>
-        {track==="list"&&!group&&!collection?<section className="hero"><div className="hero-inner"><div className="eyebrow"><span/> CAREER WORKSPACE</div><h1>경력 작업실</h1><p>프로젝트 근거부터 직무별 이력서와 자기소개서까지.</p><div className="hero-actions"><button className="primary" onClick={()=>go("compare")}>이력서 비교하기 <ArrowRight size={16}/></button><button className="outline" disabled={!ready} onClick={()=>startExperience()}><Plus size={16}/> 경험 추가</button></div></div><HeroArt/></section>:<div className="section-head"><div><div className="eyebrow">{track==="list"?"PROJECT ARCHIVE":track==="compare"?"RESUME VERSIONS":track==="essays"?"COVER LETTER":"EVIDENCE REVIEW"}</div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"진행 중인 기능과 근거를 더 확인할 항목을 모았습니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>startExperience(group||(collection?.categories.length===1?collection.categories[0]:""))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 버전 추가</button>}</div>}
+        {track==="list"&&!group&&!collection?<section className="hero"><div className="hero-inner"><div className="eyebrow"><span/> CAREER WORKSPACE</div><h1>경력 작업실</h1><p>프로젝트 근거부터 직무별 이력서와 자기소개서까지.</p><div className="hero-actions"><button className="primary" onClick={()=>go("compare")}>이력서 비교하기 <ArrowRight size={16}/></button><button className="outline" disabled={!ready} onClick={()=>startExperience()}><Plus size={16}/> 경험 추가</button></div></div><HeroArt/></section>:<div className="section-head"><div><div className="eyebrow">{track==="list"?"PROJECT ARCHIVE":track==="compare"?"RESUME VERSIONS":track==="essays"?"COVER LETTER":"EVIDENCE REVIEW"}</div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"모든 경험의 행동과 성과를 질문 카드로 정리하세요. 미검토 경험부터 보여드립니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>startExperience(group||(collection?.categories.length===1?collection.categories[0]:""))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 버전 추가</button>}</div>}
         {track==="list"&&!group&&!collection&&<div className="metrics">
           <button onClick={()=>document.getElementById("experience-list")?.scrollIntoView({behavior:"smooth"})}><span className="metric-icon violet"><Folder size={20}/></span><span><small>등록 경험</small><strong>{items.length}<em>건</em></strong></span><ArrowDown size={15} className="metric-arrow"/></button>
           <button onClick={()=>go("compare")}><span className="metric-icon cyan"><Columns3 size={20}/></span><span><small>이력서 버전</small><strong>{versionsReady?savedVersions.length:"–"}<em>종</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
-          <button onClick={()=>go("review")}><span className="metric-icon gold"><ClipboardList size={20}/></span><span><small>검증·보강 항목</small><strong>{items.filter(isPending).length}<em>건</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
+          <button onClick={()=>go("review")}><span className="metric-icon gold"><ClipboardList size={20}/></span><span><small>질문 카드 미검토</small><strong>{items.filter(item=>!isQuestionReviewed(item)).length}<em>건</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
         </div>}
         {track==="compare"&&<>
           <ResumeProfileCard legacy={!!legacyLinks}/>
@@ -389,8 +392,12 @@ export default function Workbench({account,legacyLinks}: {
           <div className="tabbar"><button className={mode==="draft"?"active":""} onClick={()=>setMode("draft")}>재사용 초안</button><button className={mode==="original"?"active":""} onClick={()=>setMode("original")}>실제 사용 문구</button></div>
         </>}
         {track==="essays"&&<EssayGuide/>}
+        {track==="review"&&displayed.length>0&&<section className="question-review-summary" aria-label="질문 카드 검토 현황">
+          <div><strong>미검토 {unreviewed.length}개 · 검토 완료 {displayed.length-unreviewed.length}개</strong><p>질문 답변 → AI 행동·결과 미리보기 → 확인 후 저장</p></div>
+          {!!unreviewed.length&&<button type="button" className="primary" onClick={()=>setQuestionReview(unreviewed[0])}><ClipboardList size={16}/> 미검토 경험부터 시작</button>}
+        </section>}
         <section className="panel table-panel" id="experience-list">
-          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"검증 대기 및 보강":"프로젝트 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2></div>
+          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"경험별 질문 카드":"프로젝트 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2></div>
             <div className="filters"><label className="search"><Search size={17}/><input aria-label="경험 검색" value={query} onChange={e=>setQuery(e.target.value)} placeholder="경험 검색"/></label>
               {track==="essays"?<select aria-label="자소서 문항" value={question} onChange={e=>setQuestion(e.target.value)}><option value="">전체 문항</option>{[...new Set([...questions,...items.flatMap(i=>i.essays.map(e=>e.question))])].map(q=><option key={q}>{q}</option>)}</select>:<select aria-label="검증 상태" value={status} onChange={e=>setStatus(e.target.value)}><option value="">모든 상태</option>{states.map(s=><option key={s}>{s}</option>)}</select>}
             </div></div>
@@ -412,7 +419,7 @@ export default function Workbench({account,legacyLinks}: {
               </div>
             </details>)}
           </div>}
-          <div className={track==="compare"&&displayed.length?"table-scroll desktop-comparison":"table-scroll"} ref={tableScroll} tabIndex={0} aria-label="경험 표">
+          <div className={track==="compare"&&displayed.length?"table-scroll desktop-comparison":"table-scroll"} ref={tableScroll} tabIndex={0} aria-label={track==="review"?"검토할 경험":"경험 표"}>
           {track==="compare" ? <table className="compare-table" style={{minWidth:375+savedVersions.length*185}}>
             <thead><tr><th>경험</th><th>기본 문장</th>{savedVersions.map(v=><th key={v.id}>{v.title}</th>)}</tr></thead>
             <tbody>{displayed.map(i=><tr key={i.id}>
@@ -429,17 +436,36 @@ export default function Workbench({account,legacyLinks}: {
               })}
             </tr>)}</tbody></table>
           : track==="essays" ? <table><thead><tr><th>문항</th><th>연결 경험</th><th>활용 여부</th><th>일화</th></tr></thead><tbody>{displayed.flatMap(i=>i.essays.filter(e=>!question||e.question===question).map((e,index)=><tr key={i.id+index}><td>{e.question}</td><td><button className="title-button" onClick={()=>detail(i.id,"essay")}>{i.title}</button><small>{i.group}</small></td><td><Badge value={e.usage}/></td><td><button className="quiet" onClick={()=>detail(i.id,"essay")}>일화 보기 <ChevronRight size={15}/></button></td></tr>))}</tbody></table>
-          : <table><thead><tr><th>경험</th><th>프로젝트</th><th>검증 상태</th><th>{track==="review"?"보강할 내용":"마지막 수정"}</th><th aria-label="상세"/></tr></thead>
-            <tbody>{displayed.map(i=><tr key={i.id}><td><button className="title-button" onClick={()=>detail(i.id)}>{i.title}</button><small>{i.skills||projectPeriodsByKey.get(projectKey(i))}</small></td><td><span className="project-cell"><span className={`dot tone${allGroups.indexOf(i.group)%5}`}/>{i.group}</span></td><td><Badge value={i.status}/></td><td className={track==="review"?"review-note":"date-cell"}>{track==="review"?i.improve||"진행 상태 확인":i.updated}</td><td><button className="icon" aria-label={i.title+" 상세"} onClick={()=>detail(i.id)}><ChevronRight size={17}/></button></td></tr>)}</tbody></table>}
+          : track==="review" ? <div className="question-experience-grid">
+            {displayed.map(entry=>{
+              const reviewed=isQuestionReviewed(entry);
+              return <article className="question-experience-card" key={entry.id}>
+                <div className={"question-review-state"+(reviewed?" reviewed":"")}><span className="dot"/>{reviewed?"검토 완료":entry.questionReview?"내용 변경 · 다시 검토":"미검토"}</div>
+                <h3>{entry.title}</h3><p>{entry.group} · {entry.project}</p>
+                <div><Badge value={entry.status}/></div>
+                {entry.improve&&<p>{entry.improve.length>140?entry.improve.slice(0,140)+"…":entry.improve}</p>}
+                {reviewed&&entry.questionReview&&<p>마지막 질문 검토 {new Date(entry.questionReview.reviewedAt).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"})}</p>}
+                <div className="question-experience-actions"><button type="button" className="quiet" onClick={()=>detail(entry.id)}>경험 보기 <ChevronRight size={14}/></button>
+                  <button type="button" className="outline" aria-label={entry.title+" 질문 카드 열기"} onClick={()=>setQuestionReview(entry)}><ClipboardList size={16}/>{reviewed?"답변 다시 보기":"질문 카드 작성"}</button></div>
+              </article>;
+            })}
+          </div>
+          : <table><thead><tr><th>경험</th><th>프로젝트</th><th>검증 상태</th><th>마지막 수정</th><th aria-label="상세"/></tr></thead>
+            <tbody>{displayed.map(i=><tr key={i.id}><td><button className="title-button" onClick={()=>detail(i.id)}>{i.title}</button><small>{i.skills||projectPeriodsByKey.get(projectKey(i))}</small></td><td><span className="project-cell"><span className={`dot tone${allGroups.indexOf(i.group)%5}`}/>{i.group}</span></td><td><Badge value={i.status}/></td><td className="date-cell">{i.updated}</td><td><button className="icon" aria-label={i.title+" 상세"} onClick={()=>detail(i.id)}><ChevronRight size={17}/></button></td></tr>)}</tbody></table>}
           {(!displayed.length||(track==="essays"&&!displayed.some(i=>i.essays.some(e=>!question||e.question===question))))&&<Empty>{query.trim()||status||question?<><p>조건에 맞는 기록이 없어요.</p>
             <button className="quiet" type="button" onClick={()=>{setQuery("");setStatus("");setQuestion("");}}>검색·필터 초기화</button>
-          </>:track==="review"?"검증하거나 보강할 경험이 없어요.":track==="essays"?"등록한 자소서 일화가 없어요.":"표시할 경험이 없어요."}</Empty>}
+          </>:track==="review"?"등록된 경험이 없어요. 경험을 추가하면 질문 카드로 정리할 수 있습니다.":track==="essays"?"등록한 자소서 일화가 없어요.":"표시할 경험이 없어요."}</Empty>}
           </div>
         </section>
       </>}
       <footer>CAREER WORKBENCH <span>·</span> 개인 경력 아카이브</footer>
       </div>
     </main>
+    {questionReview&&<ExperienceQuestionReview key={questionReview.id+":"+questionReview.revision} item={questionReview} accountKey={account?.email??"legacy"}
+      onClose={()=>setQuestionReview(null)} onSaved={saved=>{
+        setItems(previous=>previous.map(entry=>entry.id===saved.id?saved:entry));setQuestionReview(null);
+        notify("질문 답변과 선택한 문구를 저장했어요.");
+      }}/>}
     {draft&&<Editor draft={draft} setDraft={setDraft} preview={preview} omitEssays={omitEssays} onReview={reviewDraft} onBack={()=>{setPreview(false);setError("");}} onClose={closeExperience} onSave={save} busy={busy} error={error} groups={allGroups} experiences={items} managedProjects={groupSettings?.technologies??[]} projectTech={projectTechByKey.get(projectKey(draft))} projectPeriod={projectPeriodsByKey.get(projectKey(draft))} activeVersions={savedVersions} pendingFiles={attachmentDraft?.files} guided={attachmentDraft?.guided} onSelectPending={files=>setAttachmentDraft(previous=>previous?{...previous,files}:null)}
       onRemovePending={file=>setAttachmentDraft(previous=>previous?{...previous,files:previous.files.filter(item=>item!==file)}:null)}/>}
     {versionEditor&&<VersionEditor initial={versionEditor} items={items} versions={savedVersions} onClose={()=>setVersionEditor(null)} onSave={acceptVersion}/>}

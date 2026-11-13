@@ -5,6 +5,7 @@ import { experiences } from "../../../db/schema";
 import { experience } from "../../../data/model";
 import { storedExperience } from "../../../data/stored-experience";
 import seed from "../../../data/experiences.json";
+import {applyQuestionReview,hasQuestionAnswers,questionReviewSave,questionReviewSourceKey} from "../../../data/experience-question-review";
 
 export const dynamic = "force-dynamic";
 const reply = (data: unknown, status = 200) => Response.json(data, {
@@ -76,4 +77,32 @@ export async function DELETE(request:Request){
     ?await db.update(experiences).set(next).where(and(identity,eq(experiences.revision,revision),activeRow)).returning({id:experiences.id})
     :await db.insert(experiences).values(next).onConflictDoNothing().returning({id:experiences.id});
   return changed.length?reply({id}):conflict();
+}
+
+// Explicit preview acceptance only; never replace unrelated experience fields.
+export async function PATCH(request:Request){
+  const user=await getWorkbenchUser();
+  if(!user)return reply({error:"작업실에 로그인해 주세요."},401);
+  if(!sameSiteJson(request)||request.headers.get("origin")!==(process.env.APP_ORIGIN??new URL(request.url).origin))
+    return reply({error:"요청 출처를 확인해 주세요."},403);
+  const raw=await request.text();
+  if(raw.length>150000)return reply({error:"저장할 내용이 너무 큽니다."},413);
+  let value:unknown;
+  try{value=JSON.parse(raw);}catch{return reply({error:"입력 형식을 확인해 주세요."},400);}
+  const parsed=questionReviewSave.safeParse(value);
+  if(!parsed.success||!hasQuestionAnswers(parsed.data.answers))return reply({error:"질문 답변과 저장할 문구를 확인해 주세요."},400);
+  const input=parsed.data;
+  const db=getDb();
+  const identity=and(eq(experiences.owner,user.userId),eq(experiences.id,input.id));
+  const [row]=await db.select({data:experiences.data}).from(experiences).where(identity);
+  const current=row?storedExperience.parse(JSON.parse(row.data)):
+    user.legacy?storedExperience.safeParse(seed.find(item=>item.id===input.id)).data:undefined;
+  const conflict=()=>reply({error:"경험이 변경되거나 삭제됐어요. 답변을 복사해 둔 뒤 새로고침하고 다시 생성해 주세요."},409);
+  if(!current||current.deleted||current.revision!==input.revision||questionReviewSourceKey(current)!==input.sourceKey)return conflict();
+  const saved=applyQuestionReview(current,input);
+  const values={owner:user.userId,id:input.id,data:JSON.stringify(saved),revision:saved.revision};
+  const changed=row
+    ?await db.update(experiences).set(values).where(and(identity,eq(experiences.revision,input.revision),activeRow)).returning({id:experiences.id})
+    :await db.insert(experiences).values(values).onConflictDoNothing().returning({id:experiences.id});
+  return changed.length?reply({item:saved}):conflict();
 }

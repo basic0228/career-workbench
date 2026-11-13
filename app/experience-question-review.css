@@ -1,0 +1,59 @@
+.question-review-summary{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px;margin:0 0 18px;background:#f1eefc;border:1px solid #ded8f3;border-radius:13px}
+.question-review-summary p{color:var(--muted);font-size:13px;margin-top:4px}
+.question-experience-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:0 20px 20px}
+.question-experience-card{min-width:0;border:1px solid var(--line);border-radius:12px;padding:19px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.question-experience-card h3{font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.question-experience-card p{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.question-review-state{display:flex;align-items:center;gap:8px;font-size:12px;color:#805a12}
+.question-review-state.reviewed{color:#39705b}
+.question-experience-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px;flex-wrap:wrap}
+.question-review-dialog{width:min(920px,calc(100% - 32px));max-height:calc(100dvh - 40px);padding:0;border:1px solid var(--line);border-radius:18px;color:var(--ink);background:var(--bg);box-shadow:0 24px 80px #17122c44;overflow:auto}
+.question-review-dialog::backdrop{background:#19152e80;backdrop-filter:blur(2px)}
+.question-review-header{padding:23px 27px;background:white;display:flex;align-items:flex-start;justify-content:space-between;gap:15px;border-bottom:1px solid var(--line)}
+.question-review-header h2{font-size:23px;line-height:1.45;margin:6px 0;overflow-wrap:anywhere}
+.question-review-header p{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.question-review-header .icon{min-width:40px;min-height:40px}
+.question-review-body{padding:24px 27px;display:grid;gap:18px}
+.question-review-intro{color:#575b73;font-size:14px}
+.question-current-context{background:white;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.question-current-context summary{cursor:pointer;font-weight:650;font-size:13px;line-height:1.6}
+.question-current-context dl{display:grid;gap:12px;margin:15px 0 0}
+.question-current-context dt{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.question-current-context dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}
+.question-draft-notice{padding:10px 13px;border-radius:8px;background:#eaf3f0;color:#32634f;font-size:13px}
+.question-progress{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.question-progress span{font-size:12px;color:var(--muted);white-space:nowrap}
+.question-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.question-answer-card{min-width:0;background:white;border:1px solid var(--line);border-radius:13px;padding:19px;display:flex;flex-direction:column;gap:10px}
+.question-card-number{width:29px;height:29px;display:grid;place-items:center;border-radius:9px;font-size:11px;font-weight:750;color:var(--primary);background:#f1eefb}
+.question-answer-card label{display:flex;flex-direction:column;gap:8px}
+.question-answer-card label strong{font-size:15px}
+.question-answer-card label span{font-size:13px;color:#60657d;line-height:1.65;min-height:43px}
+.question-answer-card textarea{width:100%;min-height:130px;resize:vertical;border:1px solid #dcdfea;border-radius:8px;background:#fdfdff;padding:11px;line-height:1.7;color:var(--ink);margin-top:auto}
+.question-answer-card textarea::placeholder{color:#85899b;font-size:12px;line-height:1.7}
+.question-answer-card>small{font-size:11px;text-align:right;color:var(--muted)}
+.question-draft-hint{color:var(--muted);font-size:12px;line-height:1.7}
+.question-ai-consent{display:flex;align-items:flex-start;gap:11px;padding:16px;background:#f0ecfb;border:1px solid #ddd5f4;border-radius:11px;line-height:1.7}
+.question-ai-consent input,.question-apply input{width:17px;height:17px;margin:3px 0 0;accent-color:var(--primary);flex-shrink:0}
+.question-ai-consent strong{font-size:13px;display:block}
+.question-ai-consent small{display:block;font-size:12px;color:#67607d;margin-top:4px}
+.question-review-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px}
+.question-review-actions button{min-height:43px}
+.question-preview-heading{font-size:16px;display:flex;gap:9px;align-items:center}
+.question-preview-card{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:15px}
+.question-preview-card h4{font-size:16px;margin:0}
+.question-before{padding:12px 14px;background:#f6f7fa;border-radius:8px}
+.question-before>small{font-size:11px;color:var(--muted);font-weight:650}
+.question-before p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-top:5px;color:#62677b}
+.question-preview-card .field textarea{width:100%;resize:vertical;min-height:115px;line-height:1.75}
+.question-apply{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650}
+.question-apply small{font-weight:400;color:var(--muted);margin-left:auto}
+.question-gaps{background:#fff8e8;border:1px solid #eeddb2;border-radius:11px;padding:16px 18px;color:#715b31}
+.question-gaps h4{margin:0;font-size:14px}
+.question-gaps ul{padding-left:20px;line-height:1.8;font-size:13px;margin:10px 0}
+.question-gaps p{font-size:12px}
+.question-grounds{padding-left:18px;display:grid;gap:14px;font-size:12px;line-height:1.7}
+.question-grounds strong{color:var(--muted);font-size:11px}
+.question-grounds p{white-space:pre-wrap;overflow-wrap:anywhere}
+.question-review-error{margin-top:0}
+@media(max-width:720px){.question-experience-grid,.question-card-grid{grid-template-columns:1fr}.question-experience-grid{padding:0 13px 15px}.question-review-summary{align-items:flex-start;padding:16px;flex-direction:column;gap:12px}.question-review-summary .primary{width:100%;justify-content:center}.question-review-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:13px}.question-review-header{padding:17px}.question-review-header h2{font-size:19px}.question-review-body{padding:17px;gap:16px}.question-answer-card{padding:17px}.question-answer-card label span{min-height:0}.question-review-actions{flex-direction:column-reverse;align-items:stretch}.question-review-actions button{justify-content:center}.question-preview-card{padding:16px}.question-apply{flex-wrap:wrap}}
