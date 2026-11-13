@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, Info, ClipboardList, Columns3, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, ClipboardList, Columns3, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
 import {z} from "zod";
 import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
@@ -12,7 +12,7 @@ import ProjectManagementEditor from "./project-management-editor";
 import {formatProjectPeriod} from "../data/project-periods";
 import {personalProjectTech,projectKey,type ProjectTechnology} from "../data/project-technologies";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
-import DraftPrerequisite, {focusDraftInput} from "./draft-prerequisite";
+import {focusDraftInput} from "./draft-prerequisite";
 import {evidenceFileLimit,isSupportedEvidenceFile} from "../data/evidence-files";
 import EvidenceDraft from "./evidence-draft";
 import ResumeWriting from "./resume-writing";
@@ -21,7 +21,6 @@ import ExperienceIntake from "./experience-intake";
 import EssayGuide from "./essay-guide";
 import AccountMenu, { type WorkbenchAccount } from "./account-menu";
 import {documentVersion,versionWording,type DocumentVersion} from "../data/documents";
-import {essayDraft,resumeDraft} from "../data/experience-drafts";
 import {hasReviewContent,reviewChecklist,reviewSnapshot} from "../data/experience-review";
 import {projectGroups,type ProjectGroups} from "../data/project-groups";
 import { experience, newExperience, questions, states, usage, versions, type Experience } from "../data/model";
@@ -557,12 +556,8 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
   const [geminiAvailable,setGeminiAvailable]=useState(false);
   const [checking,setChecking]=useState(false);
   const notify=useNotify();
-  const hasDraftSource=!!(draft.action.trim()||draft.result.trim());
-  const resumeHasRoom=!draft.resume.trim()||legacyVersions.some(version=>!draft.variants[version.key].draft.trim());
-  const essayHasRoom=!draft.essays.length||draft.essays.some(entry=>!entry.text.trim());
   const attachmentCount=draft.refs.length+(pendingFiles?.length??0);
   const canReview=hasReviewContent(reviewSnapshot(draft));
-  const draftInputHint="행동이나 결과를 하나 이상 입력하면 채울 수 있어요.";
   const directTech=personalProjectTech(draft,projectTech??[]);
   const projectNames=[...new Set([...experiences,...managedProjects].filter(item=>item.group.trim()===draft.group.trim()).map(item=>item.project))];
   useEffect(()=>{latestDraft.current=draft;},[draft]);
@@ -624,30 +619,6 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
     if(projectKey(next)!==projectKey(draft))next.directTech=[];
     setDraft(next);
   };
-  function fillResume() {
-    const base=resumeDraft(draft);
-    if(!base)return;
-    const next=structuredClone(draft.variants);
-    let added=0;
-    for(const version of legacyVersions){
-      if(next[version.key].draft.trim())continue;
-      const text=resumeDraft(draft,version.key);
-      if(text){next[version.key].draft=text.slice(0,12000);added++;}
-    }
-    if(!draft.resume.trim()||added)setDraft({...draft,resume:draft.resume.trim()?draft.resume:base.slice(0,12000),variants:next});
-    notify("빈 이력서 초안을 채웠어요.");
-  }
-  function fillEssay() {
-    const text=essayDraft(draft);
-    if(!text)return;
-    if(!draft.essays.length){
-      set("essays",[{question:"직무 역량",usage:"후보",text:text.slice(0,12000)}]);
-      notify("직무 역량 문항에 일화 초안을 추가했어요.");
-    }else if(draft.essays.some(entry=>!entry.text.trim())){
-      set("essays",draft.essays.map(entry=>entry.text.trim()?entry:{...entry,text:text.slice(0,12000)}));
-      notify("빈 일화 초안을 채웠어요.");
-    }
-  }
   const text=(key:"title"|"group"|"project"|"skills"|"background"|"requirements"|"problem"|"action"|"result"|"resume",label:string,multi=false,required=false)=>
     <label className="field" key={key}><span>{label}{required&&" *"}</span>{multi?<textarea id={"experience-"+key} rows={3} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>:
       <input id={"experience-"+key} required={required} maxLength={300} list={key==="group"?"project-groups":key==="project"?"experience-projects":undefined} value={draft[key]} placeholder={experienceExamples[key]} onChange={e=>set(key,e.target.value)}/>}</label>;
@@ -808,37 +779,14 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       </section>
       </>}
       {(!separated||resumeStep)&&<section className="experience-output">
-        <div className="editor-draft-heading">{!resumeStep&&<h3>이력서 문장과 버전</h3>}
-          <div className="editor-draft-tools">
-            <button className="draft-action" type="button" disabled={!hasDraftSource||!resumeHasRoom} aria-describedby={!hasDraftSource||!resumeHasRoom?"resume-draft-prerequisite":undefined} onClick={fillResume}><Sparkles size={14}/> 이력서 초안 채우기</button>
-            <DraftFillHelp label="이력서 초안 채우기 안내">
-              <p><strong>어떤 내용으로 채우나요?</strong> ‘내가 한 행동’과 ‘확인 가능한 결과’를 조합해 빈 기본 문장과 버전별 재사용 초안을 채워요.</p>
-              <p>통합본과 원티드는 입력한 기본 문장을 우선 사용해요. 백엔드 버전은 행동·결과를, Vue·Spring 버전은 고객 요구사항·행동·결과를 사용해요.</p>
-            </DraftFillHelp>
-          </div>
-        </div>
-        {(!hasDraftSource||!resumeHasRoom)&&<DraftPrerequisite id="resume-draft-prerequisite"
-          message={!resumeHasRoom?"채울 빈 이력서 문장이 없어요.":draftInputHint}
-          target={resumeHasRoom&&!resumeStep?"experience-action":undefined} label="행동 입력"/>}
+        {!resumeStep&&<h3>이력서 문장과 버전</h3>}
         <ResumeWriting draft={draft} versions={legacyVersions} directTech={directTech} setDraft={setDraft}/>
         {text("resume","기본 문장",true)}
         {legacyVersions.map(v=>{const data=draft.variants[v.key];const update=(value:Partial<typeof data>)=>set("variants",{...draft.variants,[v.key]:{...data,...value}});
         return <details key={v.key}><summary>{v.title} <Badge value={data.usage}/></summary><label className="field"><span>활용 상태</span><select value={data.usage} onChange={e=>update({usage:e.target.value as typeof data.usage})}>{usage.map(s=><option key={s}>{s}</option>)}</select></label><label className="field"><span>재사용 초안</span><textarea rows={3} value={data.draft} placeholder="예: 외부 API 연계와 실패 이력 관리 기능 개발." onChange={e=>update({draft:e.target.value})}/></label><label className="field"><span>실제 사용 문구</span><textarea rows={3} value={data.original} placeholder="제출한 이력서에 적은 문장을 그대로 붙여 넣으세요." onChange={e=>update({original:e.target.value})}/></label></details>;})}
       </section>}
       {(!separated||essayStep)&&<section className={essayStep?"experience-essay-step":"experience-output"}>
-        <div className="editor-draft-heading">{!editingExisting&&<h3>자기소개서 문항과 일화</h3>}
-          <div className="editor-draft-tools">
-            <button className="draft-action" type="button" disabled={!hasDraftSource||!essayHasRoom} aria-describedby={!hasDraftSource||!essayHasRoom?"essay-draft-prerequisite":undefined} onClick={fillEssay}><Sparkles size={14}/> 자소서 초안 채우기</button>
-            <DraftFillHelp label="자소서 초안 채우기 안내">
-              <p><strong>어떤 내용으로 채우나요?</strong> 문제 → 고객 요구사항 → 배경 순으로 확인해 처음 값이 있는 항목을 ‘상황’으로 쓰고, 입력한 행동과 결과를 이어 붙여요.</p>
-              <p>빈 일화에 같은 초안을 채워요. 문항이 없으면 ‘직무 역량’ 후보를 추가해요.</p>
-            </DraftFillHelp>
-          </div>
-        </div>
-        {(!hasDraftSource||!essayHasRoom)&&<DraftPrerequisite id="essay-draft-prerequisite"
-          message={!essayHasRoom?"채울 빈 일화가 없어요. 문항을 추가하면 다시 채울 수 있어요.":draftInputHint}
-          target={essayHasRoom?(essayStep?undefined:"experience-action"):draft.essays.length<20?"experience-add-question":undefined}
-          label={essayHasRoom?"행동 입력":"문항 추가로 이동"}/>}
+        {!editingExisting&&<h3>자기소개서 문항과 일화</h3>}
         <EssayWriting draft={draft} versions={legacyVersions} directTech={directTech} setDraft={setDraft}/>
         <EssayGuide/><datalist id="essay-questions">{questions.map(q=><option key={q} value={q}/>)}</datalist>
         {draft.essays.map((e,i)=>{const update=(value:Partial<typeof e>)=>set("essays",draft.essays.map((q,j)=>j===i?{...q,...value}:q));
@@ -868,41 +816,4 @@ function Editor({draft,setDraft,preview,omitEssays,onReview,onBack,onClose,onSav
       </div>
     </form>}
   </dialog>;
-}
-
-function DraftFillHelp({label,children}:{label:string;children:ReactNode}){
-  const id=useId();
-  const anchor=useRef<HTMLDivElement>(null);
-  const [mode,setMode]=useState<"hover"|"pinned"|null>(null);
-  const open=mode!==null;
-
-  useEffect(()=>{
-    if(!open)return;
-    function dismissOutside(event:PointerEvent){
-      if(event.target instanceof Node&&!anchor.current?.contains(event.target))setMode(null);
-    }
-    function dismissOnEscape(event:KeyboardEvent){
-      if(event.key!=="Escape")return;
-      event.preventDefault();
-      setMode(null);
-    }
-    document.addEventListener("pointerdown",dismissOutside,true);
-    document.addEventListener("keydown",dismissOnEscape,true);
-    return ()=>{
-      document.removeEventListener("pointerdown",dismissOutside,true);
-      document.removeEventListener("keydown",dismissOnEscape,true);
-    };
-  },[open]);
-
-  return <div ref={anchor} className="draft-fill-help"
-    onPointerEnter={event=>{if(event.pointerType==="mouse")setMode(current=>current??"hover");}}
-    onPointerLeave={()=>setMode(current=>current==="hover"?null:current)}>
-    <button type="button" className="icon draft-fill-info" aria-label={label}
-      aria-expanded={open} aria-controls={id} aria-describedby={open?id:undefined}
-      onClick={()=>setMode(current=>current==="pinned"?null:"pinned")}><Info size={17}/></button>
-    <div id={id} className="draft-fill-popover" hidden={!open}>
-      {children}
-      <p>행동이나 결과가 있어야 작동해요. 입력값을 규칙으로 조합하며, AI나 첨부 근거는 사용하지 않아요. 기존 문구는 유지되고 미리보기 후 직접 저장해요.</p>
-    </div>
-  </div>;
 }
