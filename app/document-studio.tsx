@@ -27,6 +27,11 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
+function projectSummary(entries:PaperExperience[]) {
+  const sentences=entries.map(item=>item.sentence.trim()).filter(Boolean);
+  return [...new Set(sentences)].join(" ").slice(0,12000);
+}
+
 export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,initialDocument,initialKind,seedExperienceId,accountName,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
   items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;saved:DocumentVersion[];
   initialDocument:SavedDocument|null;initialKind?:DocumentKind;seedExperienceId?:string;accountName?:string|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
@@ -187,7 +192,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   function editOutput() {
     const {name,headline,summary,company,employment,contact}=current;
     const initial:DocumentOutput={kind,versionId:base.id,name,headline,summary,company,employment,contact,
-      experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0};
+      experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),projectSummaries:existing?.projectSummaries,revision:0};
     const initialTitle=documentTitle.trim()||((base.id==="basic"?"":base.title+" ")+documentKinds[kind]).slice(0,100);
     editBaseline.current={title:documentTitle,initialTitle,template,output:JSON.stringify(initial)};
     editScroll.current=0;setDraft(initial);setPickExperience("");
@@ -328,14 +333,25 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
               <button className="icon" type="button" aria-label={project+" 위로"} disabled={projectIndex===0} onClick={()=>moveProject(projectIndex,-1)}><ArrowUp size={15}/></button>
               <button className="icon" type="button" aria-label={project+" 아래로"} disabled={projectIndex===projects.length-1} onClick={()=>moveProject(projectIndex,1)}><ArrowDown size={15}/></button>
             </div>
-            <details className="studio-project-edit"><summary>경험과 문구 편집 · {entries.length}건</summary>
+            {kind==="resume"&&<div className="studio-project-summary">
+              <label className="field"><span>핵심 수행 업무</span>
+                <textarea rows={3} maxLength={12000} value={draft.projectSummaries?.[key]??projectSummary(entries)}
+                  onChange={event=>update("projectSummaries",{...draft.projectSummaries,[key]:event.target.value})}/>
+              </label>
+              {draft.projectSummaries?.[key]!==undefined&&<button type="button" className="quiet" onClick={()=>{
+                const summaries={...draft.projectSummaries};
+                delete summaries[key];
+                update("projectSummaries",summaries);
+              }}>근거 경험 문구로 되돌리기</button>}
+            </div>}
+            <details className="studio-project-edit"><summary>{kind==="resume"?"근거 경험 관리":"경험과 문구 편집"} · {entries.length}건</summary>
             <ol>{entries.map((item,index)=><li key={item.id}><div className="output-order-row"><span>{item.title}</span>
               {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(key,index,-1)}><ArrowUp size={15}/></button>
                 <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(key,index,1)}><ArrowDown size={15}/></button></>}
               <button className="icon" type="button" aria-label={item.title+" 문서에서 제외"}
                 onClick={()=>update("experienceIds",experienceIds.filter(id=>id!==item.id))}><X size={15}/></button>
               </div>
-              <label className="field"><span>이 문서에 출력할 문구</span><textarea rows={3} maxLength={12000} value={item.sentence}
+              <label className="field"><span>{kind==="resume"?"프로젝트 문구의 재료":"이 문서에 출력할 문구"}</span><textarea rows={3} maxLength={12000} value={item.sentence}
                 onChange={event=>setSentences(previous=>({...previous,[item.id]:event.target.value}))}/></label>
               {liveById.has(item.id)&&<details className="studio-wording-options"><summary>기본·직무별 문구 비교</summary>
                 {[{id:"master",title:"기본 문구",sentence:liveById.get(item.id)!.resume},
@@ -386,7 +402,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
           </div>}
         </div>
         <div className="studio-paper-area" ref={paperRef}>
-          <DocumentPaper version={current} kind={kind} template={template} projects={projects} common={common} profileAsOf={profileAsOf} answers={answers}/>
+          <DocumentPaper version={current} kind={kind} template={template} projects={projects} common={common} profileAsOf={profileAsOf} answers={answers} projectSummaries={(draft??existing)?.projectSummaries}/>
         </div>
         </div>
       </div>
@@ -394,14 +410,14 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   </section>;
 }
 
-function DocumentPaper({version,kind,template,projects,common,profileAsOf,answers}:{
+function DocumentPaper({version,kind,template,projects,common,profileAsOf,answers,projectSummaries}:{
   version:DocumentVersion;kind:DocumentKind;template:TemplateKey;projects:PaperProjects;
-  common:ResumeProfile|null;profileAsOf:string;answers:EssayAnswer[];
+  common:ResumeProfile|null;profileAsOf:string;answers:EssayAnswer[];projectSummaries?:DocumentOutput["projectSummaries"];
 }) {
   const contacts=(common?[common.email,common.phone,common.portfolio]:[version.contact]).filter(Boolean);
   const isResume=kind==="resume";
   const isDeveloper=template==="project";
-  const compact=isResume&&!isDeveloper;
+  const compact=isResume;
   const skills=isResume?documentSkills(projects.flatMap(([,entries])=>entries)):[];
   const overview=version.summary&&<section className="doc-section doc-summary">
     <h3>{template==="modern"?"간단 소개":"경력 요약"}</h3><p>{version.summary}</p>
@@ -441,7 +457,7 @@ function DocumentPaper({version,kind,template,projects,common,profileAsOf,answer
             </div>
             {(!compact||entries.some(item=>item.projectTech!==undefined))&&<SkillTags skills={projectSkills(entries)} label="프로젝트 사용 기술"/>}
             {compact?
-              <ul className="doc-bullets">{entries.map(item=><li key={item.id}>{item.sentence}</li>)}</ul>
+              <p className="doc-project-summary">{projectSummaries?.[key]??projectSummary(entries)}</p>
             :<>
               {entries.map(item=>{
                 const sentence=item.sentence;

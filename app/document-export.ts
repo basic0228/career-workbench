@@ -55,6 +55,7 @@ export function extractExportBlocks(article:HTMLElement):ExportBlock[] {
       add("period",content(child.querySelector(".doc-period")));
       const skills=child.querySelector(":scope > .doc-skill-tags");
       if(skills)addSkills(skills);
+      add("body",content(child.querySelector(".doc-project-summary")));
       for(const bullet of child.querySelectorAll(".doc-bullets li"))add("bullet","• "+content(bullet));
       for(const entry of child.querySelectorAll(".doc-entry")){
         add("entry",content(entry.querySelector(".doc-entry-title strong")));

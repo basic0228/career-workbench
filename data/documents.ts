@@ -64,6 +64,7 @@ export const documentOutput = documentVersion.pick({
 }).extend({
   versionId:itemId,selfIntroduction:z.string().trim().max(12000).default(""),
   essayAnswers:z.array(essayAnswer).max(20).optional(),
+  projectSummaries:z.record(z.string().max(1250),z.string().max(12000)).refine(value=>Object.keys(value).length<=100).optional(),
 });
 export type DocumentOutput = z.infer<typeof documentOutput>;
 
