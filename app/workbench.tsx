@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Ci
 import {z} from "zod";
 import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
+import MenuHelp from "./menu-help";
 import VersionEditor from "./version-editor";
 import ResumeProfileCard from "./resume-profile";
 import ProjectGroupEditor from "./project-group-editor";
@@ -304,7 +305,7 @@ export default function Workbench({account,legacyLinks}: {
     </aside>
     <main className="main">
       <header className="top"><div className="crumb"><button className="icon mobile-menu" aria-label="메뉴" aria-expanded={side} aria-controls="workbench-sidebar" onClick={()=>setSide(true)}><Menu size={22}/></button><span>작업 공간</span><ChevronRight size={14}/><strong>{item?"경험 상세":collection?.name??tracks[track]}</strong></div>
-        <div className="top-actions"><div className="top-private"><LockKeyhole size={14}/> 비공개</div>
+        <div className="top-actions"><MenuHelp key={section} section={section} accountEmail={account?.email} canImport={!!legacyLinks}/><div className="top-private"><LockKeyhole size={14}/> 비공개</div>
           {account&&<AccountMenu account={account}/>}
         </div></header>
       <div className="page">
@@ -349,7 +350,7 @@ export default function Workbench({account,legacyLinks}: {
           }}/>:<div className="panel"><h1>프로젝트 관리</h1>
           {groupLoadError?<button type="button" className="outline" onClick={()=>{setGroupLoadError(false);setGroupLoadAttempt(value=>value+1);}}>프로젝트 설정 다시 불러오기</button>
             :<p role="status">{loadError?"경험 데이터를 새로고침해 주세요.":"프로젝트를 불러오는 중이에요."}</p>}</div>)
-        :track==="documents"?<DocumentManager items={items} projectTechnologies={groupSettings?.technologies} projectPeriods={groupSettings?.periods} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty} onManage={()=>go("compare")}/>:item ? <>
+        :track==="documents"?<DocumentManager accountName={account?.name} accountEmail={account?.email} onExperienceSaved={value=>setItems(previous=>previous.some(item=>item.id===value.id)?previous.map(item=>item.id===value.id?value:item):[value,...previous])} items={items} projectTechnologies={groupSettings?.technologies} projectPeriods={groupSettings?.periods} ready={ready} versionsReady={versionsReady} saved={savedVersions} onDirtyChange={setDocumentDirty}/>:item ? <>
         <button className="quiet back" onClick={returnToList}><ArrowLeft size={16}/> {tracks[track]}로 돌아가기</button>
         <div className="detail-head"><div><div className="eyebrow">EXPERIENCE / {item.id.length<5?item.id:"NEW"}</div><h1>{item.title}</h1><p>{item.project} <span className="separator">·</span> {projectPeriodsByKey.get(projectKey(item))||"프로젝트 기간 확인 필요"}</p></div><div className="experience-detail-actions">
           <button className="primary" disabled={!ready} onClick={()=>edit(item)}><Pencil size={16}/> 경험 수정</button>

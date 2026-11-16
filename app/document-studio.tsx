@@ -1,6 +1,7 @@
 "use client";
 
 import {useNotify} from "./notifications";
+import {FirstDocumentProgress} from "./first-document";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,Download,Pencil,Plus,Printer,X} from "lucide-react";
@@ -26,12 +27,12 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
-export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,initialDocument,initialKind,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
+export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,initialDocument,initialKind,seedExperienceId,accountName,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
   items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;saved:DocumentVersion[];
-  initialDocument:SavedDocument|null;initialKind?:DocumentKind;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
+  initialDocument:SavedDocument|null;initialKind?:DocumentKind;seedExperienceId?:string;accountName?:string|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
 }) {
   const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??initialKind??"resume");
-  const [selected,setSelected]=useState(initialDocument?.version.id??saved[0].id);
+  const [selected,setSelected]=useState(initialDocument?.version.id??(seedExperienceId?"basic":saved[0]?.id??"basic"));
   const [template,setTemplate]=useState<TemplateKey>(initialDocument?.template??"classic");
   const [documentId]=useState(()=>initialDocument?.id??crypto.randomUUID());
   const [documentTitle,setDocumentTitle]=useState(initialDocument?.title??"");
@@ -78,7 +79,10 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
     else if(editScroll.current)window.scrollTo(0,editScroll.current);
     else editorRef.current?.scrollIntoView({block:"start"});
   },[editing,reviewed]);
-  const base=initialDocument?.version??saved.find(version=>version.id===selected)??saved[0];
+  const basic:DocumentVersion={id:"basic",kind,source:"master",title:"기본 문구",name:accountName??"",
+    headline:"",summary:"",company:"",employment:"",contact:"",experienceIds:seedExperienceId?[seedExperienceId]:[],
+    wording:{},revision:0};
+  const base=initialDocument?.version??saved.find(version=>version.id===selected)??basic;
   const existing=initialDocument?.output??outputs.find(output=>output.kind===kind&&output.versionId===base.id);
   const current=applyDocumentOutput(base,draft??existing);
   const experienceIds=draft?.experienceIds??current.experienceIds;
@@ -102,7 +106,8 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
     const format=(values:string[])=>values.filter(Boolean).join("\n");
     const make=(field:string,label:string,before:string,after:string,patch:Partial<PaperExperience>)=>
       ({id:item.id+":"+field,selectionKey:["period","projectTech"].includes(field)?JSON.stringify([key,field]):item.id+":"+field,item:item.title,label,before,after,patch});
-    const sentence=latestVersion?documentSentence(latestVersion,live):item.sentence;
+    const sourceVersion=latestVersion??(base.id==="basic"?basic:undefined);
+    const sentence=sourceVersion?documentSentence(sourceVersion,live):item.sentence;
     const changes=[
       make("title","경험 제목",item.title,live.title,{title:live.title}),
       make("sentence","이력서 문구",item.sentence,sentence,{sentence}),
@@ -183,7 +188,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
     const {name,headline,summary,company,employment,contact}=current;
     const initial:DocumentOutput={kind,versionId:base.id,name,headline,summary,company,employment,contact,
       experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0};
-    const initialTitle=documentTitle.trim()?documentTitle:(base.title+" "+documentKinds[kind]).slice(0,100);
+    const initialTitle=documentTitle.trim()||((base.id==="basic"?"":base.title+" ")+documentKinds[kind]).slice(0,100);
     editBaseline.current={title:documentTitle,initialTitle,template,output:JSON.stringify(initial)};
     editScroll.current=0;setDraft(initial);setPickExperience("");
     setDocumentTitle(initialTitle);
@@ -233,7 +238,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   }
 
   const exportTitle=[name,documentKinds[kind],documentTitle.trim()||current.title].join(" - ");
-  const canEdit=ready&&loaded&&(kind!=="resume"||!!profile||!!initialDocument);
+  const canEdit=ready&&loaded&&(kind!=="resume"||!!profile||profileError||!!initialDocument);
   const availableForOutput=canEdit&&!!count&&!waitingForProjectInfo;
   const exportDisabled=!availableForOutput||!!(draft&&!reviewed);
   useEffect(()=>{
@@ -265,6 +270,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
         <label className="field"><span>문서명</span><input maxLength={100} value={documentTitle}
           placeholder={current.title+" "+documentKinds[kind]} onChange={event=>setDocumentTitle(event.target.value)}/></label>
         <label className="field"><span>문구 프리셋</span><select value={current.id} onChange={event=>setSelected(event.target.value)}>
+          <option value="basic">기본 문구</option>
           {saved.map(version=><option key={version.id} value={version.id}>{version.title}</option>)}
         </select></label>
         <button type="button" className="primary" disabled={!canEdit} onClick={editOutput}>내용 편집 <ArrowRight size={15}/></button>
@@ -280,6 +286,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
             {missingOriginals.length>0&&<p>원본을 찾을 수 없는 경험 {missingOriginals.length}건은 저장 당시 내용으로 표시해요.</p>}
           </div>}
         {draft&&<form hidden={reviewed} className="panel output-editor" ref={editorRef} onSubmit={review}>
+          {seedExperienceId&&<FirstDocumentProgress step={4}/>}
           <h2>{documentTitle} <small>· {documentKinds[kind]}</small></h2>
           <p role="status">{dirty?"저장 전 변경 있음":initialDocument?.revision?"저장한 문서":"새 문서"}</p>
           {sourceChanges.length>0&&<section className="document-source-changes" aria-label="원본 변경점">

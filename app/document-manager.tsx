@@ -3,7 +3,8 @@
 import {useNotify} from "./notifications";
 
 import {useEffect,useRef,useState} from "react";
-import {Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
+import {ArrowRight,ClipboardList,Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
+import FirstDocument,{FirstDocumentProgress} from "./first-document";
 import DocumentStudio from "./document-studio";
 import {documentKinds,type DocumentKind,type DocumentVersion} from "../data/documents";
 import {savedDocumentData,type SavedDocument} from "../data/saved-documents";
@@ -11,14 +12,25 @@ import type {ProjectPeriod} from "../data/project-periods";
 import type {ProjectTechnology} from "../data/project-technologies";
 import type {Experience} from "../data/model";
 
-export default function DocumentManager({items,projectTechnologies,projectPeriods,ready,versionsReady,saved,onManage,onDirtyChange}:{
-  items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;versionsReady:boolean;saved:DocumentVersion[];onManage:()=>void;onDirtyChange:(dirty:boolean)=>void;
+export default function DocumentManager({items,projectTechnologies,projectPeriods,ready,versionsReady,saved,onDirtyChange,accountName,accountEmail,onExperienceSaved}:{
+  accountName?:string|null;accountEmail?:string;onExperienceSaved:(value:Experience)=>void;
+  items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;versionsReady:boolean;saved:DocumentVersion[];onDirtyChange:(dirty:boolean)=>void;
 }){
   const [documents,setDocuments]=useState<SavedDocument[]>([]);
   const [loaded,setLoaded]=useState(false);
   const [error,setError]=useState("");
   const notify=useNotify();
   const [attempt,setAttempt]=useState(0);
+  const [guideKind,setGuideKind]=useState<DocumentKind|null>(null);
+  const [guideExperience,setGuideExperience]=useState("");
+  const [resumeKind,setResumeKind]=useState<DocumentKind|null>(null);
+  const storageKey="career-workbench:first-document:"+accountEmail;
+  useEffect(()=>{
+    try{
+      const kind=JSON.parse(localStorage.getItem(storageKey)??"null")?.kind;
+      if(kind==="resume"||kind==="career")setResumeKind(kind);
+    }catch{}
+  },[storageKey]);
   const [newKind,setNewKind]=useState<DocumentKind|null>(null);
   const [query,setQuery]=useState("");
   const [active,setActive]=useState<SavedDocument|null>(null);
@@ -44,25 +56,50 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
   },[attempt]);
 
   function open(item:SavedDocument|null,edit=false){
-    setNewKind(null);setActive(item);setStartEditing(edit);setSession(value=>value+1);
+    setGuideKind(null);setGuideExperience("");setNewKind(null);setActive(item);setStartEditing(edit);setSession(value=>value+1);
   }
   function accept(item:SavedDocument){
+    if(guideExperience){
+      try{localStorage.removeItem(storageKey);}catch{}
+      setResumeKind(null);setGuideExperience("");
+    }
     setDocuments(previous=>[item,...previous.filter(doc=>doc.id!==item.id)]);
     setActive(item);setStartEditing(false);setSession(value=>value+1);
     notify("문서를 저장했습니다.");
   }
   const sorted=documents.filter(item=>[item.title,item.version.title,documentKinds[item.output.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-  const opened=!!active||!!newKind;
-  const canCreate=loaded&&versionsReady&&saved.length>0;
+  const opened=!!active||!!newKind||!!guideKind;
+  const canCreate=loaded&&versionsReady&&ready;
+  const firstVisit=canCreate&&documents.length===0&&items.length===0;
+  function start(kind:DocumentKind,guided:boolean){
+    open(null);
+    if(guided){setGuideKind(kind);setResumeKind(kind);}
+    else setNewKind(kind);
+  }
   return <>
     {opened?<button type="button" className="quiet studio-top" disabled={editing} onClick={()=>open(null)}>← 문서 목록으로</button>:
       <div className="section-head studio-top"><h1>문서</h1>
-        <div className="studio-new-actions">
+        {!firstVisit&&<div className="studio-new-actions">
           {(["resume","career"] as const).map(kind=><button key={kind} type="button" className="primary" disabled={!canCreate}
-            onClick={()=>{open(null);setNewKind(kind);}}><Plus size={16}/> 새 {documentKinds[kind]}</button>)}
-        </div>
+            onClick={()=>start(kind,false)}><Plus size={16}/> 새 {documentKinds[kind]}</button>)}
+        </div>}
       </div>}
-    {!opened&&    <section className="panel saved-document-panel">
+    {!opened&&firstVisit&&<section className="panel first-document first-document-welcome">
+      <FirstDocumentProgress step={1}/>
+      <header><h2>첫 문서를 만들어 보세요</h2>
+        <p>업무 경험 한 건으로 이력서나 경력기술서를 만들 수 있어요.</p></header>
+      {resumeKind?<div><button type="button" className="primary" onClick={()=>start(resumeKind,true)}>첫 문서 이어쓰기 <ArrowRight size={16}/></button></div>:
+        <div className="first-document-options">
+          <button type="button" className="first-document-option" onClick={()=>start("resume",true)}>
+            <FileText aria-hidden="true"/><span><strong>이력서</strong><small>기본정보와 핵심 경력을 간결하게</small></span><ArrowRight size={16} aria-hidden="true"/>
+          </button>
+          <button type="button" className="first-document-option" onClick={()=>start("career",true)}>
+            <ClipboardList aria-hidden="true"/><span><strong>경력기술서</strong><small>프로젝트별 역할과 수행 내용을 자세히</small></span><ArrowRight size={16} aria-hidden="true"/>
+          </button>
+        </div>}
+    </section>}
+    {!opened&&!firstVisit&&resumeKind&&<button type="button" className="outline" disabled={!canCreate} onClick={()=>start(resumeKind,true)}>첫 문서 이어쓰기</button>}
+    {!opened&&!firstVisit&&<section className="panel saved-document-panel">
       <div className="saved-document-heading"><h2><FileText size={17}/> 저장한 문서 <span className="counter">{documents.length}</span></h2>
         <button type="button" className="quiet" disabled={editing} onClick={()=>{setLoaded(false);setError("");setAttempt(value=>value+1);}}>목록 새로고침</button>
       </div>
@@ -83,10 +120,13 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
         </div>
       </article>)}</div>
     </section>}
-    {opened?(active||saved.length>0?<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} initialKind={newKind??undefined} startEditing={startEditing}
-      onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} projectTechnologies={projectTechnologies} projectPeriods={projectPeriods} ready={ready&&loaded} saved={saved}/>
-      :<section className="panel"><p>{versionsReady?"새 문서에 사용할 이력서 버전을 먼저 추가해 주세요.":"이력서 버전을 불러오는 중입니다."}</p>
-        {versionsReady&&<button type="button" className="outline" onClick={onManage}>문구 프리셋 관리</button>}</section>):loaded&&versionsReady&&!saved.length&&<p className="studio-hint">새 문서를 만들려면 <button type="button" className="quiet" onClick={onManage}>문구 프리셋을 추가해 주세요.</button></p>}
+    {guideKind?<FirstDocument key={guideKind} kind={guideKind} storageKey={storageKey} items={items}
+      projectTechnologies={projectTechnologies??[]} onContinue={value=>{
+        onExperienceSaved(value);setGuideExperience(value.id);setNewKind(guideKind);setGuideKind(null);setStartEditing(true);
+      }}/>:opened&&<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} initialKind={newKind??undefined}
+        seedExperienceId={guideExperience} accountName={accountName} startEditing={startEditing}
+        onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items}
+        projectTechnologies={projectTechnologies} projectPeriods={projectPeriods} ready={ready&&loaded} saved={saved}/>}
     {deleting&&<DeleteDocument item={deleting} onClose={()=>setDeleting(null)} onDelete={id=>{
       setDocuments(previous=>previous.filter(item=>item.id!==id));
       if(active?.id===id)open(null);
