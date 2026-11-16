@@ -5,7 +5,7 @@ import {useNotify} from "./notifications";
 import {useEffect,useRef,useState} from "react";
 import {Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
 import DocumentStudio from "./document-studio";
-import {documentKinds,type DocumentVersion} from "../data/documents";
+import {documentKinds,type DocumentKind,type DocumentVersion} from "../data/documents";
 import {savedDocumentData,type SavedDocument} from "../data/saved-documents";
 import type {ProjectPeriod} from "../data/project-periods";
 import type {ProjectTechnology} from "../data/project-technologies";
@@ -19,6 +19,8 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
   const [error,setError]=useState("");
   const notify=useNotify();
   const [attempt,setAttempt]=useState(0);
+  const [newKind,setNewKind]=useState<DocumentKind|null>(null);
+  const [query,setQuery]=useState("");
   const [active,setActive]=useState<SavedDocument|null>(null);
   const [startEditing,setStartEditing]=useState(false);
   const [session,setSession]=useState(0);
@@ -42,27 +44,34 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
   },[attempt]);
 
   function open(item:SavedDocument|null,edit=false){
-    setActive(item);setStartEditing(edit);setSession(value=>value+1);
+    setNewKind(null);setActive(item);setStartEditing(edit);setSession(value=>value+1);
   }
   function accept(item:SavedDocument){
     setDocuments(previous=>[item,...previous.filter(doc=>doc.id!==item.id)]);
     setActive(item);setStartEditing(false);setSession(value=>value+1);
     notify("문서를 저장했습니다.");
   }
-  const sorted=[...documents].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  const sorted=documents.filter(item=>[item.title,item.version.title,documentKinds[item.output.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  const opened=!!active||!!newKind;
+  const canCreate=loaded&&versionsReady&&saved.length>0;
   return <>
-    <div className="section-head studio-top"><div><div className="eyebrow">DOCUMENT STUDIO</div><h1>문서 만들기</h1>
-      <p>경험과 자기소개서를 묶어 이력서나 경력기술서를 만드세요.</p></div>
-      <button type="button" className="primary" disabled={editing||!loaded||!versionsReady||!saved.length} onClick={()=>open(null,true)}><Plus size={16}/> 새 문서</button>
-    </div>
-    <section className="panel saved-document-panel">
+    {opened?<button type="button" className="quiet studio-top" disabled={editing} onClick={()=>open(null)}>← 문서 목록으로</button>:
+      <div className="section-head studio-top"><h1>문서</h1>
+        <div className="studio-new-actions">
+          {(["resume","career"] as const).map(kind=><button key={kind} type="button" className="primary" disabled={!canCreate}
+            onClick={()=>{open(null);setNewKind(kind);}}><Plus size={16}/> 새 {documentKinds[kind]}</button>)}
+        </div>
+      </div>}
+    {!opened&&    <section className="panel saved-document-panel">
       <div className="saved-document-heading"><h2><FileText size={17}/> 저장한 문서 <span className="counter">{documents.length}</span></h2>
         <button type="button" className="quiet" disabled={editing} onClick={()=>{setLoaded(false);setError("");setAttempt(value=>value+1);}}>목록 새로고침</button>
       </div>
       {error&&<p className="alert" role="alert">{error}</p>}
       {!loaded&&!error&&<p className="studio-hint">문서 목록을 불러오는 중입니다.</p>}
       {loaded&&!documents.length&&<p className="studio-hint">저장한 문서가 없어요. 새 문서를 만들어 보세요.</p>}
-      <div className="saved-document-list">{sorted.map(item=><article className={active?.id===item.id?"active":""} key={item.id}>
+      {documents.length>0&&<label className="field"><span>문서 검색</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="문서명, 종류, 문구 프리셋"/></label>}
+      {query.trim()&&!sorted.length&&loaded&&documents.length>0&&<p className="studio-hint">검색 결과가 없어요.</p>}
+      <div className="saved-document-list">{sorted.map(item=><article key={item.id}>
         <button type="button" className="saved-document-open" disabled={editing} onClick={()=>open(item)}>
           <strong>{item.title}</strong><small>{documentKinds[item.output.kind]} · {item.version.title} · {new Date(item.updatedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</small>
         </button>
@@ -73,12 +82,11 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
           <button type="button" className="icon version-delete" title="문서 삭제" aria-label={item.title+" 문서 삭제"} disabled={editing} onClick={()=>setDeleting(item)}><Trash2 size={16}/></button>
         </div>
       </article>)}</div>
-    </section>
-    {editing&&<p className="studio-hint saved-document-editing">문서를 전환하려면 편집을 저장하거나 취소해 주세요.</p>}
-    {active||saved.length>0?<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} startEditing={startEditing}
-      onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} projectTechnologies={projectTechnologies} projectPeriods={projectPeriods} ready={ready&&loaded} saved={saved} onManage={onManage}/>
+    </section>}
+    {opened?(active||saved.length>0?<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} initialKind={newKind??undefined} startEditing={startEditing}
+      onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} projectTechnologies={projectTechnologies} projectPeriods={projectPeriods} ready={ready&&loaded} saved={saved}/>
       :<section className="panel"><p>{versionsReady?"새 문서에 사용할 이력서 버전을 먼저 추가해 주세요.":"이력서 버전을 불러오는 중입니다."}</p>
-        {versionsReady&&<button type="button" className="outline" onClick={onManage}>이력서 비교에서 버전 관리</button>}</section>}
+        {versionsReady&&<button type="button" className="outline" onClick={onManage}>이력서 비교에서 버전 관리</button>}</section>):loaded&&versionsReady&&!saved.length&&<p className="studio-hint">새 문서를 만들려면 <button type="button" className="quiet" onClick={onManage}>문구 프리셋을 추가해 주세요.</button></p>}
     {deleting&&<DeleteDocument item={deleting} onClose={()=>setDeleting(null)} onDelete={id=>{
       setDocuments(previous=>previous.filter(item=>item.id!==id));
       if(active?.id===id)open(null);

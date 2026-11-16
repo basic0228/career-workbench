@@ -166,7 +166,7 @@
   body:has(.print-document) .shell> :not(.main),
   body:has(.print-document) .main> :not(.page),
   body:has(.print-document) .page> :not(.document-studio),
-  .studio-top,.studio-controls,.studio-work> :not(.studio-paper-area){display:none!important}
+  .studio-top,.studio-controls,.studio-work> :not(.studio-live-preview),.studio-live-preview> :not(.studio-paper-area){display:none!important}
   body:has(.print-document) .main,body:has(.print-document) .page,
   .studio-grid,.studio-paper-area{display:block;min-width:0;max-width:none;width:auto;margin:0;padding:0;border:0;background:white}
   .print-document{width:auto;min-height:0;max-width:none;box-shadow:none;margin:0;font-size:10.5pt;line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -243,3 +243,23 @@
 .document-source-changes dt{font-weight:650}
 .document-source-changes dd{margin:0 0 8px;white-space:pre-wrap}
 .document-source-changes label{display:flex;align-items:center;gap:8px;min-height:36px}
+
+
+.studio-grid{display:block}
+.studio-new-actions{display:flex;flex-wrap:wrap;gap:8px}
+.studio-preview-settings{padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.studio-preview-settings .field{margin:0}
+.studio-previewbar .studio-export-actions{flex-wrap:wrap}
+.studio-previewbar .studio-export-actions button{white-space:nowrap}
+.studio-previewbar{flex-wrap:wrap}
+.studio-project-edit{margin-top:7px}
+.studio-project-edit summary,.studio-wording-options summary{cursor:pointer;padding:7px 0}
+.studio-wording-options{margin:4px 0 10px}
+.studio-wording-options>div{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.studio-wording-options p{white-space:pre-wrap}
+.output-editor>.action-split{position:sticky;bottom:0;z-index:2;background:var(--surface,#fff);border-top:1px solid var(--line);padding:10px 0}
+@media screen and (min-width:1101px){
+  .studio-composing{display:grid;grid-template-columns:minmax(320px,1fr) minmax(0,1.15fr);gap:14px;align-items:start}
+  .studio-composing> :not(.output-editor):not(.studio-live-preview){grid-column:1/-1}
+}
+@media screen and (max-width:1100px){.studio-composing>.studio-live-preview{display:none}}

@@ -3,7 +3,7 @@
 import {useNotify} from "./notifications";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,Download,FileText,Layers3,Pencil,Plus,Printer,X} from "lucide-react";
+import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,Download,Pencil,Plus,Printer,X} from "lucide-react";
 import {applyDocumentOutput,documentKinds,documentOutput,documentSentence,resolveDocument,templates,type DocumentOutput,type DocumentKind,type DocumentVersion,type TemplateKey} from "../data/documents";
 import type {Experience} from "../data/model";
 import {profileCareerDuration,profileCareerPeriod,profileMonth,resumeProfile,type ResumeProfile} from "../data/resume-profile";
@@ -26,11 +26,11 @@ function moved<T>(list:T[],index:number,direction:-1|1) {
   return result;
 }
 
-export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,onManage,initialDocument,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
-  items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;saved:DocumentVersion[];onManage:()=>void;
-  initialDocument:SavedDocument|null;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
+export default function DocumentStudio({items,projectTechnologies,projectPeriods,ready,saved,initialDocument,initialKind,startEditing,onEditingChange,onDocumentSaved,onDirtyChange}:{
+  items:Experience[];projectTechnologies?:ProjectTechnology[];projectPeriods?:ProjectPeriod[];ready:boolean;saved:DocumentVersion[];
+  initialDocument:SavedDocument|null;initialKind?:DocumentKind;startEditing:boolean;onEditingChange:(editing:boolean)=>void;onDocumentSaved:(document:SavedDocument)=>void;onDirtyChange:(dirty:boolean)=>void;
 }) {
-  const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??"resume");
+  const [kind,setKind]=useState<DocumentKind>(initialDocument?.output.kind??initialKind??"resume");
   const [selected,setSelected]=useState(initialDocument?.version.id??saved[0].id);
   const [template,setTemplate]=useState<TemplateKey>(initialDocument?.template??"classic");
   const [documentId]=useState(()=>initialDocument?.id??crypto.randomUUID());
@@ -42,6 +42,8 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   const [profileError,setProfileError]=useState(false);
   const [draft,setDraft]=useState<DocumentOutput|null>(null);
   const [reviewed,setReviewed]=useState(false);
+  const [sentences,setSentences]=useState<Record<string,string>>({});
+  const editScroll=useRef(0);
   const [sourceSelection,setSourceSelection]=useState<string[]>([]);
   const [pickExperience,setPickExperience]=useState("");
   const [busy,setBusy]=useState(false);
@@ -55,7 +57,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   const started=useRef(false);
   const editBaseline=useRef({title:documentTitle,initialTitle:documentTitle,template,output:""});
   const dirty=!!draft&&(JSON.stringify(draft)!==editBaseline.current.output
-    ||sourceSelection.length>0||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
+    ||Object.keys(sentences).length>0||sourceSelection.length>0||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
   useEffect(()=>{
     onDirtyChange(dirty);
     return ()=>onDirtyChange(false);
@@ -71,7 +73,10 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
     return ()=>onEditingChange(false);
   },[editing,onEditingChange]);
   useEffect(()=>{
-    if(editing)(reviewed?previewRef.current:editorRef.current)?.scrollIntoView({block:"start"});
+    if(!editing)return;
+    if(reviewed)previewRef.current?.scrollIntoView({block:"start"});
+    else if(editScroll.current)window.scrollTo(0,editScroll.current);
+    else editorRef.current?.scrollIntoView({block:"start"});
   },[editing,reviewed]);
   const base=initialDocument?.version??saved.find(version=>version.id===selected)??saved[0];
   const existing=initialDocument?.output??outputs.find(output=>output.kind===kind&&output.versionId===base.id);
@@ -143,7 +148,8 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
       };
     }));
   const waitingForProjectInfo=!projectsLoaded&&liveSnapshots.length>0;
-  const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots]);
+  const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots].map(item=>
+    sentences[item.id]===undefined?item:{...item,sentence:sentences[item.id]}));
   const addableExperiences=items.filter(item=>!experienceIds.includes(item.id));
   const count=projects.reduce((total,[,entries])=>total+entries.length,0);
 
@@ -179,7 +185,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
       experienceIds:projects.flatMap(([,entries])=>entries.map(item=>item.id)),selfIntroduction:"",essayAnswers:documentAnswers(existing),revision:0};
     const initialTitle=documentTitle.trim()?documentTitle:(base.title+" "+documentKinds[kind]).slice(0,100);
     editBaseline.current={title:documentTitle,initialTitle,template,output:JSON.stringify(initial)};
-    setDraft(initial);setPickExperience("");
+    editScroll.current=0;setDraft(initial);setPickExperience("");
     setDocumentTitle(initialTitle);
     setReviewed(false);setError("");
   }
@@ -194,7 +200,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
     if(exceeded){setError("‘"+exceeded.question+"’의 글자 수 제한을 확인해 주세요.");return;}
     const parsed=documentOutput.safeParse(draft);
     if(!parsed.success||!documentTitle.trim()){setError("문서명과 문항·답변 입력값을 확인해 주세요.");return;}
-    setDraft(parsed.data);setReviewed(true);setError("");
+    editScroll.current=window.scrollY;setDraft(parsed.data);setReviewed(true);setError("");
   }
   async function saveOutput() {
     if(!draft||!reviewed||busy||waitingForProjectInfo)return;
@@ -210,14 +216,14 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
       const data=await response.json();
       if(!response.ok)throw Error((data as {error?:string}).error??"문서를 저장하지 못했습니다.");
       const output=savedDocumentData.parse(data);
-      setDraft(null);setReviewed(false);setSourceSelection([]);onDocumentSaved(output);
+      setDraft(null);setReviewed(false);setSentences({});setSourceSelection([]);onDocumentSaved(output);
     } catch(err){setError(err instanceof Error?err.message:"문서를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
   function cancelEdit() {
     if(dirty&&!window.confirm("문서의 변경사항을 버릴까요?"))return;
     setDocumentTitle(editBaseline.current.title);setTemplate(editBaseline.current.template);
-    setDraft(null);setReviewed(false);setSourceSelection([]);setError("");
+    setDraft(null);setReviewed(false);setSentences({});setSourceSelection([]);setError("");
   }
   function moveProject(index:number,direction:-1|1) {
     update("experienceIds",moved(projects,index,direction).flatMap(([,entries])=>entries.map(item=>item.id)));
@@ -254,35 +260,16 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
 
   return <section className="document-studio">
     <div className="studio-grid">
-      <aside className="panel studio-controls">
-        <div className="studio-block"><h2><FileText size={17}/> 문서 설정</h2>
-          <div className="studio-kind" aria-label="문서 종류">{Object.entries(documentKinds).map(([key,label])=>
-            <button key={key} type="button" className={kind===key?"active":""} aria-pressed={kind===key} disabled={!!draft||!!initialDocument}
-              onClick={()=>setKind(key as DocumentKind)}>{label}</button>)}</div>
-          <label className="field"><span>문서 버전</span><select value={current.id} disabled={!!draft||!!initialDocument} onChange={event=>setSelected(event.target.value)}>
-            {initialDocument&&!saved.some(version=>version.id===initialDocument.version.id)&&<option value={initialDocument.version.id}>{initialDocument.version.title} · 저장 당시 버전</option>}
-            {saved.map(v=><option value={v.id} key={v.id}>{v.title}</option>)}
-          </select></label>
-          <button className="quiet" disabled={!!draft} onClick={onManage}>이력서 비교에서 버전·공통 정보 관리</button>
-          {kind==="resume"&&<p className="studio-hint">이력서 공통 정보를 사용합니다.</p>}
-          {initialDocument&&<p className="studio-hint">경험과 공통 정보는 문서를 저장한 시점을 기준으로 표시돼요.</p>}
-        </div>
-        <div className="studio-block"><h2><Layers3 size={17}/> 기본 템플릿</h2>
-          <div className="template-list">{templates.map(t=><button type="button" key={t.key} className={template===t.key?"active":""}
-            aria-pressed={template===t.key} disabled={busy} onClick={()=>{if(initialDocument&&!draft)editOutput();setTemplate(t.key);}}>
-            <span className={`template-swatch ${t.key}`} aria-hidden="true"><i/><i/><i/><i/></span>
-            <span><strong>{t.name}</strong><small>{t.description}</small></span>{template===t.key&&<Check size={15}/>}
-          </button>)}</div>
-        </div>
-        <div className="studio-block studio-export">
-          <div className="studio-export-actions">
-            <button className="outline" onClick={print} disabled={exportDisabled}><Printer size={16}/> 인쇄</button>
-            <button className="primary" onClick={savePdf} disabled={exportDisabled||pdfBusy}><Download size={16}/> {pdfBusy?"PDF 만드는 중…":"PDF 저장"}</button>
-          </div>
-          {ready&&loaded&&!count&&<p className="studio-hint">문서 편집에서 경험을 추가하면 출력할 수 있어요.</p>}
-        </div>
-      </aside>
-      <div className="studio-work">
+      {!initialDocument&&!draft&&<div className="panel studio-start">
+        <h2>새 {documentKinds[kind]}</h2>
+        <label className="field"><span>문서명</span><input maxLength={100} value={documentTitle}
+          placeholder={current.title+" "+documentKinds[kind]} onChange={event=>setDocumentTitle(event.target.value)}/></label>
+        <label className="field"><span>문구 프리셋</span><select value={current.id} onChange={event=>setSelected(event.target.value)}>
+          {saved.map(version=><option key={version.id} value={version.id}>{version.title}</option>)}
+        </select></label>
+        <button type="button" className="primary" disabled={!canEdit} onClick={editOutput}>내용 편집 <ArrowRight size={15}/></button>
+      </div>}
+      <div className={"studio-work"+(draft&&!reviewed?" studio-composing":"")} hidden={!initialDocument&&!draft}>
         {waitingForProjectInfo&&<p className="studio-hint">프로젝트 정보를 불러오면 문서를 저장하거나 출력할 수 있어요.</p>}
         {error&&<p className="alert" role="alert">{error}</p>}
         {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
@@ -292,8 +279,9 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
             {sourceChanges.length>0&&<>원본 변경 {sourceChanges.length}건 <button type="button" className="quiet" disabled={!canEdit} onClick={editOutput}>변경점 검토</button></>}
             {missingOriginals.length>0&&<p>원본을 찾을 수 없는 경험 {missingOriginals.length}건은 저장 당시 내용으로 표시해요.</p>}
           </div>}
-        {draft&&!reviewed&&<form className="panel output-editor" ref={editorRef} onSubmit={review}>
-          <h2>문서 정보와 출력 순서</h2>
+        {draft&&<form hidden={reviewed} className="panel output-editor" ref={editorRef} onSubmit={review}>
+          <h2>{documentTitle} <small>· {documentKinds[kind]}</small></h2>
+          <p role="status">{dirty?"저장 전 변경 있음":initialDocument?.revision?"저장한 문서":"새 문서"}</p>
           {sourceChanges.length>0&&<section className="document-source-changes" aria-label="원본 변경점">
             <h3>원본 변경 {sourceChanges.length}건</h3>
             <p className="studio-hint">반영할 항목을 선택한 뒤 미리보기에서 확인하세요.</p>
@@ -307,11 +295,15 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
             </details>)}
           </section>}
           <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
+          <h3>기본 정보·재직 이력</h3>
+          {common&&<p className="studio-hint">{common.name}{common.careers.length?" · 공통 재직 이력 사용":""}</p>}
           <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
           </label>)}</div>
+          <h3>요약·기술</h3>
+          {projectSkills(projects.flatMap(([,entries])=>entries)).length>0&&<SkillTags skills={projectSkills(projects.flatMap(([,entries])=>entries))} label="포함된 프로젝트 기술"/>}
           <label className="field"><span>경력 요약</span><textarea rows={3} maxLength={1600} value={draft.summary} onChange={event=>update("summary",event.target.value)}/></label>
-          <div className="output-order-title"><h3>출력 순서</h3><button className="quiet" type="button" onClick={()=>update("experienceIds",[...base.experienceIds.filter(id=>experienceIds.includes(id)),...experienceIds.filter(id=>!base.experienceIds.includes(id))])}>기본 순서</button></div>
+          <div className="output-order-title"><h3>프로젝트·경험</h3><button className="quiet" type="button" onClick={()=>update("experienceIds",[...base.experienceIds.filter(id=>experienceIds.includes(id)),...experienceIds.filter(id=>!base.experienceIds.includes(id))])}>기본 순서</button></div>
           {addableExperiences.length>0&&<div className="document-experience-picker">
             <label className="field"><span>문서에 포함할 경험</span>
               <select value={pickExperience} disabled={experienceIds.length>=100} onChange={event=>setPickExperience(event.target.value)}>
@@ -329,19 +321,50 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
               <button className="icon" type="button" aria-label={project+" 위로"} disabled={projectIndex===0} onClick={()=>moveProject(projectIndex,-1)}><ArrowUp size={15}/></button>
               <button className="icon" type="button" aria-label={project+" 아래로"} disabled={projectIndex===projects.length-1} onClick={()=>moveProject(projectIndex,1)}><ArrowDown size={15}/></button>
             </div>
-            <ol>{entries.map((item,index)=><li key={item.id} className="output-order-row"><span>{item.title}</span>
+            <details className="studio-project-edit"><summary>경험과 문구 편집 · {entries.length}건</summary>
+            <ol>{entries.map((item,index)=><li key={item.id}><div className="output-order-row"><span>{item.title}</span>
               {entries.length>1&&<><button className="icon" type="button" aria-label={item.title+" 위로"} disabled={index===0} onClick={()=>moveExperience(key,index,-1)}><ArrowUp size={15}/></button>
                 <button className="icon" type="button" aria-label={item.title+" 아래로"} disabled={index===entries.length-1} onClick={()=>moveExperience(key,index,1)}><ArrowDown size={15}/></button></>}
               <button className="icon" type="button" aria-label={item.title+" 문서에서 제외"}
                 onClick={()=>update("experienceIds",experienceIds.filter(id=>id!==item.id))}><X size={15}/></button>
+              </div>
+              <label className="field"><span>이 문서에 출력할 문구</span><textarea rows={3} maxLength={12000} value={item.sentence}
+                onChange={event=>setSentences(previous=>({...previous,[item.id]:event.target.value}))}/></label>
+              {liveById.has(item.id)&&<details className="studio-wording-options"><summary>기본·직무별 문구 비교</summary>
+                {[{id:"master",title:"기본 문구",sentence:liveById.get(item.id)!.resume},
+                  ...saved.filter(version=>version.experienceIds.includes(item.id)).map(version=>({id:version.id,title:version.title,sentence:documentSentence(version,liveById.get(item.id)!)}))]
+                  .filter(option=>option.sentence.trim()).map(option=><div key={option.id}>
+                    <strong>{option.title}</strong><p>{option.sentence}</p><button type="button" className="quiet"
+                      onClick={()=>setSentences(previous=>({...previous,[item.id]:option.sentence}))}>이 문구 사용</button>
+                  </div>)}
+              </details>}
             </li>)}</ol>
+            {experienceIds.length<100&&addableExperiences.some(item=>item.project===project&&
+              (entries[0].projectGroup===undefined||item.group===entries[0].projectGroup))&&
+              <label className="field"><span>이 프로젝트에 경험 추가</span><select value="" onChange={event=>{
+                if(event.target.value)update("experienceIds",[...experienceIds,event.target.value]);
+              }}>
+                <option value="">경험 선택</option>
+                {addableExperiences.filter(item=>item.project===project&&(entries[0].projectGroup===undefined||item.group===entries[0].projectGroup))
+                  .map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+              </select></label>}
+            </details>
           </li>)}</ol>
           {kind==="resume"&&<DocumentEssayEditor answers={draft.essayAnswers??[]} items={items} includedIds={draft.experienceIds}
             onChange={value=>update("essayAnswers",value)}/>}
           <div className="action-split"><button type="button" className="outline" onClick={cancelEdit}>취소</button>
             <button type="submit" className="primary">저장 전 미리보기 <ArrowRight size={15} aria-hidden="true"/></button></div>
         </form>}
-        <div className={reviewed?"studio-previewbar reviewing":"studio-previewbar"} ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{initialDocument?" · 저장한 내용":""}</small></div>
+        <div className="studio-live-preview">
+          <div className="studio-preview-settings" hidden={!!draft&&!reviewed}>
+            <label className="field"><span>미리보기 템플릿</span><select value={template} disabled={busy} onChange={event=>{
+              if(initialDocument&&!draft)editOutput();
+              setTemplate(event.target.value as TemplateKey);
+            }}>
+              {templates.map(option=><option key={option.key} value={option.key}>{option.name}</option>)}
+            </select></label>
+          </div>
+        <div className={reviewed?"studio-previewbar reviewing":"studio-previewbar"} ref={previewRef}><div><strong>{reviewed?"저장 전 미리보기":documentTitle.trim()||"출력 미리보기"}</strong><small>{documentKinds[kind]} · {count}개 경험 · A4{draft?" · 편집 중":initialDocument?" · 저장한 내용":""}</small></div>
           {!draft&&<button className="outline" disabled={!canEdit} onClick={editOutput}><Pencil size={15}/> 문서 편집</button>}
           {reviewed&&<div className="action-split">
             <div className="action-side">
@@ -350,9 +373,14 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
             </div>
             <button type="button" className="primary" disabled={busy} onClick={saveOutput}><Check size={16} aria-hidden="true"/>{busy?"저장 중":"문서 저장"}</button>
           </div>}
+          {(!draft||reviewed)&&<div className="studio-export-actions">
+            <button type="button" className="outline" onClick={print} disabled={exportDisabled}><Printer size={16}/> 인쇄</button>
+            <button type="button" className="primary" onClick={savePdf} disabled={exportDisabled||pdfBusy}><Download size={16}/> {pdfBusy?"PDF 만드는 중…":"PDF 다운로드"}</button>
+          </div>}
         </div>
         <div className="studio-paper-area" ref={paperRef}>
           <DocumentPaper version={current} kind={kind} template={template} projects={projects} common={common} profileAsOf={profileAsOf} answers={answers}/>
+        </div>
         </div>
       </div>
     </div>

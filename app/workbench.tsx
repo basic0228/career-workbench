@@ -38,13 +38,13 @@ const recoveryData=z.object({draft:recoverableDraft,hadFiles:z.boolean()});
 type Recovery=z.infer<typeof recoveryData>&{files?:File[]};
 
 const navigation = [
+  {id:"documents",icon:FileText},
   {id:"intake",icon:Sparkles},
   {id:"review",icon:ClipboardList},
   {id:"list",icon:Folder},
   {id:"projects",icon:Code2},
   {id:"compare",icon:Columns3},
   {id:"essays",icon:BookOpen},
-  {id:"documents",icon:FileText},
 ] as const;
 const storyFields = [["background","배경"],["requirements","고객 요구사항"],["problem","문제"],["action","내가 한 행동"],["result","성과 및 결과"]] as const;
 
@@ -56,7 +56,7 @@ export default function Workbench({account,legacyLinks}: {
   account?:WorkbenchAccount;legacyLinks?:{saramin:string;wanted:string};
 }) {
   const [items,setItems] = useState<Experience[]>([]);
-  const [track,setTrack] = useState<Track>("list");
+  const [track,setTrack] = useState<Track>("documents");
   const [group,setGroup] = useState("");
   const [query,setQuery] = useState("");
   const [status,setStatus] = useState("");
