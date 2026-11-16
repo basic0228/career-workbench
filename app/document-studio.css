@@ -235,3 +235,11 @@
 
 .studio-previewbar.reviewing{flex-wrap:wrap}
 .studio-previewbar.reviewing>.action-split{flex:0 0 100%}
+
+.document-source-changes{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.document-source-changes details{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.document-source-changes summary{cursor:pointer;font-weight:650}
+.document-source-changes dl{margin:8px 0}
+.document-source-changes dt{font-weight:650}
+.document-source-changes dd{margin:0 0 8px;white-space:pre-wrap}
+.document-source-changes label{display:flex;align-items:center;gap:8px;min-height:36px}

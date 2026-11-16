@@ -319,7 +319,7 @@ export default function Workbench({account,legacyLinks}: {
       </div>}
       {loadError&&<p className="alert" role="alert">{loadError}</p>}
       {versionsError&&(track==="compare"||track==="documents")&&<p className="alert" role="alert">{versionsError}</p>}
-      {legacyLinks&&<div hidden={track!=="intake"}><ExperienceIntake items={items} ready={ready} active={track==="intake"} onBatchSaved={value=>setItems(previous=>previous.some(item=>item.id===value.id)?previous.map(item=>item.id===value.id?value:item):[value,...previous])} onApply={(value,files,onSaved)=>{
+      {legacyLinks&&<div hidden={track!=="intake"}><ExperienceIntake items={items} projectTechnologies={groupSettings?.technologies??[]} ready={ready} active={track==="intake"} onBatchSaved={value=>setItems(previous=>previous.some(item=>item.id===value.id)?previous.map(item=>item.id===value.id?value:item):[value,...previous])} onApply={(value,files,onSaved)=>{
         edit(value);setAttachmentDraft({files,onSaved});
       }}/></div>}
       {track==="intake"?null:track==="projects"?

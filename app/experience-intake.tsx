@@ -10,6 +10,7 @@ import {
 } from "../data/experience-intake";
 import EvidenceFiles, {fileUrl,uploadEvidenceFile} from "./evidence-files";
 import {prepareIntakeFiles} from "./intake-files";
+import {projectCatalog,type ProjectTechnology} from "../data/project-technologies";
 import {experience,type Experience} from "../data/model";
 import "./experience-intake.css";
 
@@ -20,10 +21,11 @@ type CandidateState={
   checked:IntakeTechnology[]; saved:boolean;
 };
 type AnalysisFailure={indices:number[];reason:string};
-type BatchRow={index:number;draft:Experience;target:string;error:string};
+type BatchRow={index:number;projectChoice:string;projectSearch:string;draft:Experience;target:string;error:string};
 const titleKey=(value:string)=>value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 type IntakeProps={
   items:Experience[];ready:boolean;active:boolean;
+  projectTechnologies:ProjectTechnology[];
   onBatchSaved:(item:Experience)=>void;
   onApply:(draft:Experience,files:File[],onSaved:()=>void)=>void;
 };
@@ -37,7 +39,7 @@ async function send(body:BodyInit,signal:AbortSignal,json=false){
   return result;
 }
 
-export default function ExperienceIntake({items,ready,active,onApply,onBatchSaved}:IntakeProps){
+export default function ExperienceIntake({items,ready,active,onApply,onBatchSaved,projectTechnologies}:IntakeProps){
   const notify=useNotify();
   const [availability,setAvailability]=useState<boolean|null>(null);
   const [files,setFiles]=useState<File[]>([]);
@@ -52,6 +54,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
   const [batchAttach,setBatchAttach]=useState(true);
   const [selected,setSelected]=useState(0);
   const [target,setTarget]=useState("");
+  const [singleProject,setSingleProject]=useState("");
   const [attach,setAttach]=useState(false);
   const [answer,setAnswer]=useState("");
   const [error,setError]=useState("");
@@ -76,6 +79,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
   const usedBytes=files.reduce((sum,file)=>sum+file.size,0);
   const eligible=candidates?.flatMap((item,index)=>item.saved?[]:[index])??[];
   const batchRows=batch??[];
+  const catalog=projectCatalog(items,projectTechnologies);
   const canAnalyze=availability===true;
 
   function selectFiles(newFiles:File[]){
@@ -198,7 +202,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
       setFailedAnalysis(failures);
       setSummary([...new Set([...(retry&&summary?[summary]:[]),...notes])].join("\n"));
       if(successful&&collected.length)notify(`경험 후보 ${collected.length}개를 모았어요.`);
-      if(!retry){setPicked([]);setBatch(null);setSelected(0);setTarget("");setAttach(false);setAnswer("");}
+      if(!retry){setPicked([]);setBatch(null);setSelected(0);setTarget("");setSingleProject("");setAttach(false);setAnswer("");}
       setCandidates(collected);
     });
   }
@@ -227,6 +231,8 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
   function reviewDraft(){
     if(!current||!candidate||!ready||current.saved)return;
     const draft=makeIntakeDraft(candidate,files.map(file=>file.name),current.checked,targetItem);
+    const project=targetItem?undefined:catalog.get(singleProject);
+    if(project){draft.project=project.project;draft.group=project.group;}
     const refs=new Map(draft.refs.map(ref=>[ref.url,ref]));
     const newFiles:File[]=[];
     if(attach)for(const file of sourceFiles){
@@ -242,7 +248,11 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
     if(!candidates)return;
     setBatch(eligible.filter(index=>picked.includes(index)).map(index=>{
       const state=candidates[index];
-      return {index,draft:makeIntakeDraft(state.candidate,files.map(file=>file.name),state.checked),target:"",error:""};
+      const draft=makeIntakeDraft(state.candidate,files.map(file=>file.name),state.checked);
+      const matches=[...catalog].filter(([,entry])=>entry.project===draft.project);
+      const existing=matches.length===1?matches[0]:undefined;
+      if(existing)draft.group=existing[1].group;
+      return {index,draft,projectChoice:existing?.[0]??"",projectSearch:"",target:"",error:""};
     }));
     setError("");
   }
@@ -363,7 +373,7 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
               disabled={!!busy||!!batch||state.saved} onChange={event=>setPicked(event.target.checked?[...picked,index]:picked.filter(value=>value!==index))}/>
             <button type="button"
             className={selected===index?"active":""} aria-pressed={selected===index} disabled={!!busy||!!batch} onClick={()=>{
-              setSelected(index);setTarget("");setAttach(false);setAnswer("");setError("");
+              setSelected(index);setTarget("");setSingleProject("");setAttach(false);setAnswer("");setError("");
             }}>
               <strong>{state.candidate.title}</strong><small>{state.saved?"저장됨":state.candidate.project||"프로젝트 확인 필요"}</small>
           </button></div>)}</div>
@@ -390,6 +400,8 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
             onChange={event=>setBatchAttach(event.target.checked)}/> 근거 파일·링크도 연결</label>
           {batchRows.map(row=>{
             const possible=items.filter(item=>titleKey(item.title)===titleKey(row.draft.title));
+            const projectOptions=[...catalog].filter(([key,entry])=>key===row.projectChoice||
+              (entry.project+" "+entry.group).toLowerCase().includes(row.projectSearch.trim().toLowerCase()));
             const repeats=batchRows.some(other=>other.index!==row.index&&!other.target&&titleKey(other.draft.title)===titleKey(row.draft.title));
             const state=candidates?.[row.index];
             const names=[...new Set(state?.candidate.sources.map(source=>files[source.file]?.name).filter(Boolean))];
@@ -404,8 +416,20 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
               {!row.target&&<>
                 <label className="field"><span>제목</span><input required maxLength={300} value={row.draft.title}
                   onChange={event=>changeRow(row.index,{draft:{...row.draft,title:event.target.value},error:""})}/></label>
-                <label className="field"><span>프로젝트</span><input required maxLength={300} value={row.draft.project}
-                  onChange={event=>changeRow(row.index,{draft:{...row.draft,project:event.target.value,group:event.target.value},error:""})}/></label>
+                <label className="field"><span>기존 프로젝트 검색</span><input value={row.projectSearch} placeholder="프로젝트명 또는 분류"
+                  onChange={event=>changeRow(row.index,{projectSearch:event.target.value})}/></label>
+                <label className="field"><span>프로젝트 선택</span><select value={row.projectChoice}
+                  onChange={event=>{
+                    const key=event.target.value;
+                    const project=catalog.get(key);
+                    changeRow(row.index,{projectChoice:key,error:"",draft:{...row.draft,
+                      project:project?.project??state?.candidate.project??"",group:project?.group??state?.candidate.project??""}});
+                  }}>
+                  <option value="">새 프로젝트명 입력</option>
+                  {projectOptions.map(([key,entry])=><option key={key} value={key}>{entry.project}{entry.group!==entry.project?" · "+entry.group:""}</option>)}
+                </select></label>
+                {!row.projectChoice&&<label className="field"><span>새 프로젝트명</span><input required maxLength={300} value={row.draft.project}
+                  onChange={event=>changeRow(row.index,{draft:{...row.draft,project:event.target.value,group:event.target.value},error:""})}/></label>}
               </>}
               {!!names.length&&<p className="intake-muted">근거 · {names.join(", ")}</p>}
               {row.error&&<p className="alert" role="alert">{row.error}</p>}
@@ -456,6 +480,12 @@ export default function ExperienceIntake({items,ready,active,onApply,onBatchSave
                 {projectMatch.length>0&&<optgroup label="같은 프로젝트">{projectMatch.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>}
                 <optgroup label="기존 경험">{items.filter(item=>!projectMatch.includes(item)).map(item=><option key={item.id} value={item.id}>{item.project} · {item.title}</option>)}</optgroup>
               </select></label>
+              {!targetItem&&catalog.size>0&&<label className="field"><span>연결할 프로젝트</span>
+                <select value={singleProject} disabled={!!busy} onChange={event=>setSingleProject(event.target.value)}>
+                  <option value="">후보의 프로젝트명 사용</option>
+                  {[...catalog].map(([key,entry])=><option key={key} value={key}>{entry.project}{entry.group!==entry.project?" · "+entry.group:""}</option>)}
+                </select>
+              </label>}
               {targetItem&&<p className="intake-muted">기존 항목에 내용을 덧붙이고 검증 상태를 ‘확인 필요’로 표시해요.</p>}
               <label className="intake-check"><input type="checkbox" checked={attach} disabled={!!busy} onChange={event=>setAttach(event.target.checked)}/>
                 저장할 때 근거 파일·링크도 연결 ({sourceFiles.length}개)</label>

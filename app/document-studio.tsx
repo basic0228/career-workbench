@@ -42,7 +42,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   const [profileError,setProfileError]=useState(false);
   const [draft,setDraft]=useState<DocumentOutput|null>(null);
   const [reviewed,setReviewed]=useState(false);
-  const [refreshProjects,setRefreshProjects]=useState(false);
+  const [sourceSelection,setSourceSelection]=useState<string[]>([]);
   const [pickExperience,setPickExperience]=useState("");
   const [busy,setBusy]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false);
@@ -55,7 +55,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   const started=useRef(false);
   const editBaseline=useRef({title:documentTitle,initialTitle:documentTitle,template,output:""});
   const dirty=!!draft&&(JSON.stringify(draft)!==editBaseline.current.output
-    ||refreshProjects||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
+    ||sourceSelection.length>0||documentTitle!==editBaseline.current.initialTitle||template!==editBaseline.current.template);
   useEffect(()=>{
     onDirtyChange(dirty);
     return ()=>onDirtyChange(false);
@@ -84,15 +84,51 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
   const liveById=new Map(items.map(item=>[item.id,item]));
   const projectTechByKey=new Map(projectTechnologies?.map(item=>[projectKey(item),item.tech]));
   const projectPeriodByKey=new Map(projectPeriods?.map(item=>[projectKey(item),formatProjectPeriod(item)]));
-  const savedSnapshots=(initialDocument?.experiences??[]).map(item=>{
+  const projectsLoaded=!!projectTechnologies&&!!projectPeriods;
+  const latestVersion=saved.find(version=>version.id===base.id);
+  const originals=initialDocument?.experiences??[];
+  const listedOriginals=originals.filter(item=>experienceIds.includes(item.id));
+  const missingOriginals=ready?listedOriginals.filter(item=>!liveById.has(item.id)):[];
+  const sourceChanges=ready?listedOriginals.flatMap(item=>{
+    const live=liveById.get(item.id);
+    if(!live)return [];
+    const key=projectKey(live);
+    const confirmed=projectTechByKey.get(key);
+    const format=(values:string[])=>values.filter(Boolean).join("\n");
+    const make=(field:string,label:string,before:string,after:string,patch:Partial<PaperExperience>)=>
+      ({id:item.id+":"+field,selectionKey:["period","projectTech"].includes(field)?JSON.stringify([key,field]):item.id+":"+field,item:item.title,label,before,after,patch});
+    const sentence=latestVersion?documentSentence(latestVersion,live):item.sentence;
+    const changes=[
+      make("title","경험 제목",item.title,live.title,{title:live.title}),
+      make("sentence","이력서 문구",item.sentence,sentence,{sentence}),
+      make("action","수행 내용",item.action,live.action,{action:live.action}),
+      make("result","결과",item.result,live.result,{result:live.result}),
+    ];
+    const sameProject=live.project===item.project&&(item.projectGroup===undefined||item.projectGroup===live.group);
+    if(projectsLoaded&&!sameProject){
+      changes.push(make("project","연결 프로젝트",[item.projectGroup,item.project].filter(Boolean).join(" · "),
+        [live.group,live.project].filter(Boolean).join(" · "),{project:live.project,projectGroup:live.group,
+          projectPeriod:projectPeriodByKey.get(key),projectTech:confirmed??[],tech:personalProjectTech(live,confirmed??[])}));
+    }
+    if(projectsLoaded&&sameProject){
+      const period=projectPeriodByKey.get(key)??"";
+      const latestTech=confirmed??[];
+      const personalTech=personalProjectTech(live,latestTech);
+      changes.push(
+        make("period","프로젝트 기간",item.projectPeriod??"",period,{projectPeriod:period||undefined}),
+        make("projectTech","프로젝트 기술",format(item.projectTech??item.tech??[]),format(latestTech),{projectTech:latestTech}),
+        make("tech","직접 사용한 기술",format(item.tech??[]),format(personalTech),{tech:personalTech}),
+      );
+    }
+    return changes.filter(change=>change.before!==change.after);
+  }):[];
+  const savedSnapshots=originals.map(item=>{
     const live=liveById.get(item.id);
     const snapshot={...item,tech:item.tech??live?.tech??[]};
-    if(!refreshProjects)return snapshot;
-    const group=item.projectGroup??(live?.project===item.project?live.group:undefined);
-    if(group===undefined)return snapshot;
-    const key=projectKey({group,project:item.project});
-    return {...snapshot,projectTech:projectTechByKey.get(key)??item.projectTech,
-      projectPeriod:projectPeriodByKey.get(key)??item.projectPeriod};
+    for(const change of sourceChanges){
+      if(change.id.startsWith(item.id+":")&&sourceSelection.includes(change.selectionKey))Object.assign(snapshot,change.patch);
+    }
+    return snapshot;
   });
   const savedIds=new Set(savedSnapshots.map(item=>item.id));
   const legacyProjects=new Set(savedSnapshots.filter(item=>item.projectGroup===undefined).map(item=>item.project));
@@ -106,8 +142,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
         sentence:documentSentence(current,item),tech:personalProjectTech(item,confirmed),
       };
     }));
-  const projectsLoaded=!!projectTechnologies&&!!projectPeriods;
-  const waitingForProjectInfo=!projectsLoaded&&(liveSnapshots.length>0||refreshProjects);
+  const waitingForProjectInfo=!projectsLoaded&&liveSnapshots.length>0;
   const projects=paperProjects(experienceIds,[...savedSnapshots,...liveSnapshots]);
   const addableExperiences=items.filter(item=>!experienceIds.includes(item.id));
   const count=projects.reduce((total,[,entries])=>total+entries.length,0);
@@ -175,14 +210,14 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
       const data=await response.json();
       if(!response.ok)throw Error((data as {error?:string}).error??"문서를 저장하지 못했습니다.");
       const output=savedDocumentData.parse(data);
-      setDraft(null);setReviewed(false);setRefreshProjects(false);onDocumentSaved(output);
+      setDraft(null);setReviewed(false);setSourceSelection([]);onDocumentSaved(output);
     } catch(err){setError(err instanceof Error?err.message:"문서를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
   function cancelEdit() {
     if(dirty&&!window.confirm("문서의 변경사항을 버릴까요?"))return;
     setDocumentTitle(editBaseline.current.title);setTemplate(editBaseline.current.template);
-    setDraft(null);setReviewed(false);setRefreshProjects(false);setError("");
+    setDraft(null);setReviewed(false);setSourceSelection([]);setError("");
   }
   function moveProject(index:number,direction:-1|1) {
     update("experienceIds",moved(projects,index,direction).flatMap(([,entries])=>entries.map(item=>item.id)));
@@ -252,10 +287,25 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
         {error&&<p className="alert" role="alert">{error}</p>}
         {kind==="resume"&&profileError&&<p className="alert" role="alert">이력서 공통 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
         {ready&&!draft&&changedSources>0&&<p className="output-notice">연결된 일화 {changedSources}건의 원본을 문서 편집에서 확인해 주세요.</p>}
+        {initialDocument&&ready&&!draft&&(sourceChanges.length>0||missingOriginals.length>0)&&
+          <div className="output-notice">
+            {sourceChanges.length>0&&<>원본 변경 {sourceChanges.length}건 <button type="button" className="quiet" disabled={!canEdit} onClick={editOutput}>변경점 검토</button></>}
+            {missingOriginals.length>0&&<p>원본을 찾을 수 없는 경험 {missingOriginals.length}건은 저장 당시 내용으로 표시해요.</p>}
+          </div>}
         {draft&&!reviewed&&<form className="panel output-editor" ref={editorRef} onSubmit={review}>
           <h2>문서 정보와 출력 순서</h2>
-          {initialDocument&&<label className="studio-hint"><input type="checkbox" checked={refreshProjects} disabled={!projectsLoaded}
-            onChange={event=>setRefreshProjects(event.target.checked)}/> 최신 프로젝트 기간·기술 가져오기</label>}
+          {sourceChanges.length>0&&<section className="document-source-changes" aria-label="원본 변경점">
+            <h3>원본 변경 {sourceChanges.length}건</h3>
+            <p className="studio-hint">반영할 항목을 선택한 뒤 미리보기에서 확인하세요.</p>
+            {sourceChanges.map(change=><details key={change.id}>
+              <summary>{change.item} · {change.label}{sourceSelection.includes(change.selectionKey)?" · 반영 선택됨":""}</summary>
+              <dl><dt>저장한 내용</dt><dd>{change.before||"비어 있음"}</dd><dt>현재 원본</dt><dd>{change.after||"비어 있음"}</dd></dl>
+              <label><input type="checkbox" checked={sourceSelection.includes(change.selectionKey)} onChange={event=>{
+                const checked=event.target.checked;
+                setSourceSelection(previous=>checked?[...previous,change.selectionKey]:previous.filter(id=>id!==change.selectionKey));
+              }}/> {change.selectionKey===change.id?"이 변경 반영":"이 프로젝트에 반영"}</label>
+            </details>)}
+          </section>}
           <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
           <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
