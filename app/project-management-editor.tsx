@@ -229,7 +229,7 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
                 {!addingCollection&&<Plus size={16} aria-hidden="true"/>}{addingCollection?"그룹 추가 취소":"그룹 추가"}
               </button>
             </div>
-            <small>저장하면 같은 프로젝트 분류에 속한 경험이 왼쪽 메뉴의 모아보기에 표시돼요.</small>
+            <small>저장하면 같은 프로젝트 분류에 속한 경험이 프로젝트 메뉴의 모아보기에 표시돼요.</small>
           </section>
           <div className="project-tabs" role="tablist" aria-label="프로젝트 관리 항목" ref={tabs}>
             {sections.map(({id,label,icon:Icon},index)=><button key={id} type="button" id={"project-tab-"+id}

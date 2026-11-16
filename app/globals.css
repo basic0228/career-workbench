@@ -387,3 +387,8 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
 .essay-writing .evidence-ai-actions{width:100%;justify-content:space-between}
 .essay-writing .evidence-ai-actions button{min-height:44px}
 @media(max-width:460px){.essay-writing .evidence-ai-changes{padding:10px}.essay-writing .draft-action{min-height:44px}.essay-writing .resume-writing-proposal label strong{overflow-wrap:anywhere}}
+
+.workspace-section-tabs{margin:0 0 16px;align-items:center;flex-wrap:wrap;gap:0 16px}
+.workspace-section-tabs button{min-height:44px}
+.workspace-section-tabs label{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;margin:4px 0 6px;font-size:13px}
+.workspace-section-tabs select{max-width:100%;min-height:36px}

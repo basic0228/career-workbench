@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, ClipboardList, Columns3, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleHelp, ClipboardList, Columns3, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
 import {z} from "zod";
 import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
@@ -27,7 +27,7 @@ import {hasReviewContent,reviewChecklist,reviewSnapshot} from "../data/experienc
 import {projectGroups,type ProjectGroups} from "../data/project-groups";
 import { experience, newExperience, questions, states, usage, versions, type Experience } from "../data/model";
 
-const tracks = { list:"경험 목록", projects:"프로젝트 관리", intake:"경험 후보 찾기", compare:"이력서 비교", essays:"자소서 문항", review:"검토 및 보완", documents:"문서 만들기" };
+const tracks = { list:"경험 목록", projects:"프로젝트 관리", intake:"경험 후보 찾기", compare:"문구 비교·프리셋", essays:"자소서 문항", review:"검토 및 보완", documents:"문서" };
 type Track = keyof typeof tracks;
 const recoverableDraft=experience.extend({
   title:z.string(),group:z.string(),project:z.string(),
@@ -38,14 +38,14 @@ const recoveryData=z.object({draft:recoverableDraft,hadFiles:z.boolean()});
 type Recovery=z.infer<typeof recoveryData>&{files?:File[]};
 
 const navigation = [
-  {id:"documents",icon:FileText},
-  {id:"intake",icon:Sparkles},
-  {id:"review",icon:ClipboardList},
-  {id:"list",icon:Folder},
-  {id:"projects",icon:Code2},
-  {id:"compare",icon:Columns3},
-  {id:"essays",icon:BookOpen},
+  {id:"documents",label:"문서",icon:FileText},
+  {id:"list",label:"경험",icon:Folder},
+  {id:"projects",label:"프로젝트",icon:Code2},
 ] as const;
+const sectionTabs={
+  documents:[{id:"documents",label:"내 문서"},{id:"compare",label:"문구 비교·프리셋"},{id:"essays",label:"자소서 문항"}],
+  list:[{id:"list",label:"경험 목록"},{id:"intake",label:"자료에서 가져오기"},{id:"review",label:"검토할 경험"}],
+} as const;
 const storyFields = [["background","배경"],["requirements","고객 요구사항"],["problem","문제"],["action","내가 한 행동"],["result","성과 및 결과"]] as const;
 
 function Badge({value}: {value:string}) {
@@ -182,6 +182,8 @@ export default function Workbench({account,legacyLinks}: {
   const collection=groupSettings?.groups.find(entry=>entry.id===collectionId);
   const visible=items.filter(i=>(!group||group===i.group)&&(!collection||collection.categories.includes(i.group))&&
     (!status||status===i.status)&&(!query||[i.title,i.project,i.group,i.skills,i.tech.join(" "),projectTechByKey.get(projectKey(i))?.join(" "),i.action].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+  const projectSection=track==="projects"||!!group||!!collection;
+  const section=projectSection?"projects":track==="documents"||track==="compare"||track==="essays"?"documents":"list";
   const displayed=track==="review"?sortQuestionReviewExperiences(visible):visible;
   const unreviewed=displayed.filter(item=>!isQuestionReviewed(item));
 
@@ -292,19 +294,12 @@ export default function Workbench({account,legacyLinks}: {
   return <div className="shell">
     {side&&<button className="side-screen" aria-label="메뉴 닫기" onClick={()=>setSide(false)}/>}
     <aside id="workbench-sidebar" className={`sidebar ${side?"open":""}`}>
-      <button className="brand" onClick={()=>go("list")}><span className="brand-icon"><Layers3 size={22}/></span><span>경력 작업실<small>CAREER WORKBENCH</small></span></button>
+      <button className="brand" onClick={()=>go("documents")}><span className="brand-icon"><Layers3 size={22}/></span><span>경력 작업실<small>CAREER WORKBENCH</small></span></button>
       <div className="nav-label">작업 공간</div>
-      <nav aria-label="작업 공간">{navigation.filter(({id})=>id!=="intake"||!!legacyLinks).map(({id,icon:Icon})=><button key={id} onClick={()=>go(id)} className={track===id&&!group&&!collection?"active":""}><Icon size={18}/>{tracks[id]}{track===id&&!group&&!collection&&<ChevronRight size={15} className="nav-arrow"/>}</button>)}</nav>
-      <div className="nav-label projects-label">
-        <span>프로젝트</span>
-        <button type="button" className="icon project-group-settings" title="프로젝트 그룹 설정" aria-label="프로젝트 그룹 설정"
-          disabled={!groupSettings} onClick={()=>{setSide(false);setGroupEditor(true);}}><Settings size={17}/></button>
-      </div>
-      <nav aria-label="프로젝트">{allGroups.map((g,i)=><button key={g} className={group===g?"active":""} onClick={()=>go("list",g)}><span className={`dot tone${i%5}`}/>{g}</button>)}
-        {groupSettings?.groups.map(entry=><button key={entry.id} className={collectionId===entry.id?"active":""}
-          onClick={()=>go("list","",entry.id)}><Layers3 size={17}/><span>{entry.name} 모아보기</span></button>)}
-        {groupLoadError&&<button type="button" onClick={()=>{setGroupLoadError(false);setGroupLoadAttempt(value=>value+1);}}>프로젝트 설정 다시 불러오기</button>}
-      </nav>
+      <nav aria-label="작업 공간">{navigation.map(({id,label,icon:Icon})=>
+        <button key={id} type="button" onClick={()=>go(id)} className={section===id?"active":""}
+          aria-current={section===id?"true":undefined}><Icon size={18}/>{label}
+          {section===id&&<ChevronRight size={15} className="nav-arrow"/>}</button>)}</nav>
       <div className="side-foot"><LockKeyhole size={16}/><span>개인 작업 공간<small>본인만 열람 가능</small></span></div>
     </aside>
     <main className="main">
@@ -313,6 +308,28 @@ export default function Workbench({account,legacyLinks}: {
           {account&&<AccountMenu account={account}/>}
         </div></header>
       <div className="page">
+      <nav className="tabbar workspace-section-tabs" aria-label="현재 메뉴의 기능">
+        {section==="projects"?<>
+          <button type="button" className={track==="projects"?"active":""} aria-current={track==="projects"?"true":undefined}
+            onClick={()=>go("projects")}>프로젝트 관리</button>
+          <button type="button" disabled={!groupSettings||projectDirty} onClick={()=>setGroupEditor(true)}>그룹 설정</button>
+          <label><span>프로젝트별 경험</span><select value={collectionId?"collection:"+collectionId:group?"group:"+group:""}
+            onChange={event=>{
+              const value=event.target.value;
+              if(value.startsWith("collection:"))go("list","",value.slice(11));
+              else if(value.startsWith("group:"))go("list",value.slice(6));
+              else go("projects");
+            }}>
+            <option value="">프로젝트 또는 그룹 선택</option>
+            {allGroups.length>0&&<optgroup label="프로젝트 분류">{allGroups.map(name=><option key={name} value={"group:"+name}>{name}</option>)}</optgroup>}
+            {!!groupSettings?.groups.length&&<optgroup label="모아보기">{groupSettings.groups.map(entry=>
+              <option key={entry.id} value={"collection:"+entry.id}>{entry.name} 모아보기</option>)}</optgroup>}
+          </select></label>
+        </>:sectionTabs[section].filter(({id})=>id!=="intake"||!!legacyLinks).map(({id,label})=>
+          <button type="button" key={id} className={track===id?"active":""} aria-current={track===id?"true":undefined}
+            onClick={()=>{if(track!==id||item)go(id);}}>{label}</button>)}
+      </nav>
+
       {track==="list"&&recovery&&!draft&&<div className="experience-recovery">
         <span>임시저장 · <strong>{recovery.draft.title.trim()||"제목 없는 경험"}</strong></span>
         <button type="button" className="quiet" disabled={!ready} onClick={resumeExperience}>이어서 작성 <ArrowRight size={14}/></button>

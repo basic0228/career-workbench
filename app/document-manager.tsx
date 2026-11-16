@@ -86,7 +86,7 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
     {opened?(active||saved.length>0?<DocumentStudio key={(active?.id??"new")+":"+session} initialDocument={active} initialKind={newKind??undefined} startEditing={startEditing}
       onEditingChange={setEditing} onDirtyChange={onDirtyChange} onDocumentSaved={accept} items={items} projectTechnologies={projectTechnologies} projectPeriods={projectPeriods} ready={ready&&loaded} saved={saved}/>
       :<section className="panel"><p>{versionsReady?"새 문서에 사용할 이력서 버전을 먼저 추가해 주세요.":"이력서 버전을 불러오는 중입니다."}</p>
-        {versionsReady&&<button type="button" className="outline" onClick={onManage}>이력서 비교에서 버전 관리</button>}</section>):loaded&&versionsReady&&!saved.length&&<p className="studio-hint">새 문서를 만들려면 <button type="button" className="quiet" onClick={onManage}>문구 프리셋을 추가해 주세요.</button></p>}
+        {versionsReady&&<button type="button" className="outline" onClick={onManage}>문구 프리셋 관리</button>}</section>):loaded&&versionsReady&&!saved.length&&<p className="studio-hint">새 문서를 만들려면 <button type="button" className="quiet" onClick={onManage}>문구 프리셋을 추가해 주세요.</button></p>}
     {deleting&&<DeleteDocument item={deleting} onClose={()=>setDeleting(null)} onDelete={id=>{
       setDocuments(previous=>previous.filter(item=>item.id!==id));
       if(active?.id===id)open(null);
