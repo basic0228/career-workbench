@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type FormEvent,type KeyboardEvent} from "react";
-import {ArrowLeft,ArrowRight,CalendarDays,Check,Code2,Link2,Plus,Search} from "lucide-react";
+import {ArrowLeft,ArrowRight,CalendarDays,Check,Code2,Folder,Link2,Plus,Search} from "lucide-react";
 import {z} from "zod";
 import {experience,technologies,type Experience} from "../data/model";
 import {projectCategoryLimit,projectGroupLimit,projectGroups,type ProjectGroups} from "../data/project-groups";
@@ -13,6 +13,7 @@ const sections=[
   {id:"period",label:"기간",icon:CalendarDays},
   {id:"tech",label:"기술",icon:Code2},
   {id:"experiences",label:"경험",icon:Link2},
+  {id:"groups",label:"그룹",icon:Folder},
 ] as const;
 type Section=typeof sections[number]["id"];
 
@@ -106,7 +107,7 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
     if(addingCollection){
       const name=collectionName.trim().toLowerCase();
       if(!name||settings.groups.length>=projectGroupLimit||settings.groups.some(group=>group.name.toLowerCase()===name)){
-        setError("사용할 수 있는 새 모아보기 그룹 이름을 입력해 주세요.");return;
+        setSection("groups");setError("사용할 수 있는 새 모아보기 그룹 이름을 입력해 주세요.");return;
       }
     }
     const start=dates.start.trim();
@@ -210,30 +211,6 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
             <datalist id="management-project-groups">{[...new Set([...catalog.values()].map(item=>item.group))]
               .map(group=><option key={group} value={group}/>)}</datalist>
           </div>}
-          <section className="project-collection" aria-label="모아보기 그룹">
-            <div className="project-collection-summary">
-              <h3>모아보기 그룹</h3>
-              {memberships.length>0&&<div className="project-selected-tags">
-                {memberships.map(group=><span className="tag" key={group.id}>{group.name}</span>)}
-              </div>}
-            </div>
-            <div className="project-collection-controls">
-              {addingCollection?<label className="field"><span>새 그룹 이름</span>
-                <input required maxLength={60} placeholder="예: 해외 ODA" value={collectionName}
-                  onChange={event=>setCollectionName(event.target.value)}/>
-              </label>:<label className="field"><span>기존 그룹 선택</span>
-                <select value={selectedCollection?.id??""} onChange={event=>setCollection(event.target.value)}>
-                  <option value="">{eligibleCollections.length?"연결할 그룹 선택":"선택할 그룹 없음"}</option>
-                  {eligibleCollections.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
-                </select>
-              </label>}
-              <button type="button" className="outline" disabled={!addingCollection&&settings.groups.length>=projectGroupLimit}
-                onClick={()=>{setAddingCollection(!addingCollection);setCollection("");setCollectionName("");setError("");}}>
-                {!addingCollection&&<Plus size={16} aria-hidden="true"/>}{addingCollection?"그룹 추가 취소":"그룹 추가"}
-              </button>
-            </div>
-            <small>저장하면 같은 프로젝트 분류에 속한 경험이 프로젝트 메뉴의 모아보기에 표시돼요.</small>
-          </section>
           <div className="project-tabs" role="tablist" aria-label="프로젝트 관리 항목" ref={tabs}>
             {sections.map(({id,label,icon:Icon},index)=><button key={id} type="button" id={"project-tab-"+id}
               role="tab" aria-controls={"project-panel-"+id} aria-selected={section===id} tabIndex={section===id?0:-1}
@@ -287,11 +264,35 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
               </div>
             </details>
           </section>
+          <section className="project-tab-content project-collection" id="project-panel-groups" role="tabpanel" aria-labelledby="project-tab-groups" hidden={section!=="groups"}>
+            <div className="project-collection-summary">
+              <h3>모아보기 그룹</h3>
+              {memberships.length>0&&<div className="project-selected-tags">
+                {memberships.map(group=><span className="tag" key={group.id}>{group.name}</span>)}
+              </div>}
+            </div>
+            <div className="project-collection-controls">
+              {addingCollection?<label className="field"><span>새 그룹 이름</span>
+                <input maxLength={60} placeholder="예: 해외 ODA" value={collectionName}
+                  onChange={event=>setCollectionName(event.target.value)}/>
+              </label>:<label className="field"><span>기존 그룹 선택</span>
+                <select value={selectedCollection?.id??""} onChange={event=>setCollection(event.target.value)}>
+                  <option value="">{eligibleCollections.length?"연결할 그룹 선택":"선택할 그룹 없음"}</option>
+                  {eligibleCollections.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
+                </select>
+              </label>}
+              <button type="button" className="outline" disabled={!addingCollection&&settings.groups.length>=projectGroupLimit}
+                onClick={()=>{setAddingCollection(!addingCollection);setCollection("");setCollectionName("");setError("");}}>
+                {!addingCollection&&<Plus size={16} aria-hidden="true"/>}{addingCollection?"그룹 추가 취소":"그룹 추가"}
+              </button>
+            </div>
+            <small>저장하면 같은 프로젝트 분류에 속한 경험이 프로젝트 메뉴의 모아보기에 표시돼요.</small>
+          </section>
           {error&&<p className="alert" role="alert">{error}</p>}
-          <div className="action-split project-workspace-actions">
-            {dirty?<button type="button" className="outline" onClick={()=>resetProject(selected)}>변경 취소</button>:<span/>}
-            <button type="submit" className="primary" disabled={!dirty}>저장 전 미리보기 <ArrowRight size={16}/></button>
-          </div>
+          {dirty&&<div className="action-split project-workspace-actions">
+            <button type="button" className="outline" onClick={()=>resetProject(selected)}>변경 취소</button>
+            <button type="submit" className="primary">저장 전 미리보기 <ArrowRight size={16}/></button>
+          </div>}
         </form>}
       </div>
     </div>

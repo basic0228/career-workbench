@@ -310,9 +310,8 @@ export default function Workbench({account,legacyLinks}: {
       <div className="page">
       <nav className="tabbar workspace-section-tabs" aria-label="현재 메뉴의 기능">
         {section==="projects"?<>
-          <button type="button" className={track==="projects"?"active":""} aria-current={track==="projects"?"true":undefined}
-            onClick={()=>go("projects")}>프로젝트 관리</button>
-          <label><span>연결된 경험 보기</span><select value={collectionId?"collection:"+collectionId:group?"group:"+group:""}
+          {track!=="projects"&&<button type="button" onClick={()=>go("projects")}>← 프로젝트 관리</button>}
+          <details className="project-browse"><summary>분류·그룹별 경험 보기</summary><label><span className="sr-only">프로젝트 분류 또는 그룹</span><select value={collectionId?"collection:"+collectionId:group?"group:"+group:""}
             onChange={event=>{
               const value=event.target.value;
               if(value.startsWith("collection:"))go("list","",value.slice(11));
@@ -323,7 +322,7 @@ export default function Workbench({account,legacyLinks}: {
             {allGroups.length>0&&<optgroup label="프로젝트 분류">{allGroups.map(name=><option key={name} value={"group:"+name}>{name}</option>)}</optgroup>}
             {!!groupSettings?.groups.length&&<optgroup label="모아보기">{groupSettings.groups.map(entry=>
               <option key={entry.id} value={"collection:"+entry.id}>{entry.name} 모아보기</option>)}</optgroup>}
-          </select></label>
+          </select></label></details>
         </>:sectionTabs[section].filter(({id})=>id!=="intake"||!!legacyLinks).map(({id,label})=>
           <button type="button" key={id} className={track===id?"active":""} aria-current={track===id?"true":undefined}
             onClick={()=>{if(track!==id||item)go(id);}}>{label}</button>)}

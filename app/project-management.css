@@ -69,3 +69,12 @@
 .project-collection-controls button{white-space:nowrap;min-height:42px}
 .project-collection small{color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:360px){.project-collection-controls{grid-template-columns:1fr}.project-collection-controls button{justify-self:start}}
+.project-tab-content.project-collection{margin:0;border:0;border-radius:0;align-content:start;gap:12px}
+.project-tab-content[hidden]{display:none}
+.project-browse{width:100%;padding:4px 0 9px}
+.project-browse summary{cursor:pointer;font-weight:650;padding:6px 0;color:var(--muted)}
+@media(max-width:460px){
+  .project-tabs button{gap:4px;font-size:13px}
+  .project-tabs button svg{display:none}
+  .project-tab-content{min-height:0}
+}
