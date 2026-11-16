@@ -16,8 +16,8 @@ const sections=[
 ] as const;
 type Section=typeof sections[number]["id"];
 
-export default function ProjectManagementEditor({settings,items,initialProject,onDirtyChange,onSave}:{
-  settings:ProjectGroups;items:Experience[];initialProject:string;onDirtyChange:(dirty:boolean)=>void;onSave:(value:ProjectGroups,moved:Experience[])=>void;
+export default function ProjectManagementEditor({settings,items,initialProject,onManageGroups,onDirtyChange,onSave}:{
+  settings:ProjectGroups;items:Experience[];initialProject:string;onManageGroups:()=>void;onDirtyChange:(dirty:boolean)=>void;onSave:(value:ProjectGroups,moved:Experience[])=>void;
 }){
   const tabs=useRef<HTMLDivElement>(null);
   const previewHeading=useRef<HTMLHeadingElement>(null);
@@ -152,7 +152,10 @@ export default function ProjectManagementEditor({settings,items,initialProject,o
     <div className="section-head project-workspace-head">
       <div><h1 id="project-management-title">프로젝트 관리</h1>
         <p>프로젝트별 참여 기간, 사용 기술, 연결된 경험을 관리하세요.</p></div>
-      <button type="button" className="primary" disabled={busy||!!newProject} onClick={startNewProject}><Plus size={17}/> 프로젝트 추가</button>
+      <div className="studio-new-actions">
+        <button type="button" className="outline" disabled={busy||dirty} onClick={onManageGroups}>그룹 설정</button>
+        <button type="button" className="primary" disabled={busy||!!newProject} onClick={startNewProject}><Plus size={17}/> 프로젝트 추가</button>
+      </div>
     </div>
     <div className="project-workspace">
       <aside className="panel project-directory" aria-label="프로젝트 목록">

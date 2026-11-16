@@ -430,3 +430,9 @@ dialog .toast-viewport{bottom:calc(75px + env(safe-area-inset-bottom))}
   .first-document-options{grid-template-columns:1fr}
   .first-document-option{min-height:60px}
 }
+.experience-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.profile-employment .profile-settings{white-space:nowrap}
+@media(max-width:480px){
+  .profile-employment-actions{gap:4px;flex-wrap:wrap;justify-content:flex-end}
+}
+.first-document-welcome + .profile-employment{margin-top:14px}

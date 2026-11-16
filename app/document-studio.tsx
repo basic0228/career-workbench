@@ -303,7 +303,7 @@ export default function DocumentStudio({items,projectTechnologies,projectPeriods
           </section>}
           <label className="field"><span>문서명</span><input required maxLength={100} value={documentTitle} placeholder="예: A회사 백엔드 지원 이력서" onChange={event=>setDocumentTitle(event.target.value)}/></label>
           <h3>기본 정보·재직 이력</h3>
-          {common&&<p className="studio-hint">{common.name}{common.careers.length?" · 공통 재직 이력 사용":""}</p>}
+          {common&&<p className="studio-hint">{common.name}{common.careers.length?" · 공통 재직 이력 사용":""} · 공통 정보는 내 문서에서 편집할 수 있어요.</p>}
           <div className="form-grid">{outputFields.filter(([key])=>!common||key==="headline").map(([key,label,max])=><label className="field" key={key}>
             <span>{label}</span><input required={key==="name"} maxLength={max} value={draft[key]} onChange={event=>update(key,event.target.value)}/>
           </label>)}</div>

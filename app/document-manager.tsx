@@ -6,6 +6,7 @@ import {useEffect,useRef,useState} from "react";
 import {ArrowRight,ClipboardList,Copy,FileText,Pencil,Plus,Trash2,X} from "lucide-react";
 import FirstDocument,{FirstDocumentProgress} from "./first-document";
 import DocumentStudio from "./document-studio";
+import ResumeProfileCard from "./resume-profile";
 import {documentKinds,type DocumentKind,type DocumentVersion} from "../data/documents";
 import {savedDocumentData,type SavedDocument} from "../data/saved-documents";
 import type {ProjectPeriod} from "../data/project-periods";
@@ -99,6 +100,7 @@ export default function DocumentManager({items,projectTechnologies,projectPeriod
         </div>}
     </section>}
     {!opened&&!firstVisit&&resumeKind&&<button type="button" className="outline" disabled={!canCreate} onClick={()=>start(resumeKind,true)}>첫 문서 이어쓰기</button>}
+    {!opened&&<ResumeProfileCard/>}
     {!opened&&!firstVisit&&<section className="panel saved-document-panel">
       <div className="saved-document-heading"><h2><FileText size={17}/> 저장한 문서 <span className="counter">{documents.length}</span></h2>
         <button type="button" className="quiet" disabled={editing} onClick={()=>{setLoaded(false);setError("");setAttempt(value=>value+1);}}>목록 새로고침</button>

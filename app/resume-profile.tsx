@@ -11,7 +11,7 @@ const emptyCareer:ResumeProfile["careers"][number]={company:"",start:"",end:"",c
 const emptyCredential={name:"",issuer:"",earned:""};
 const emptyLanguage={language:"",test:"",score:"",earned:""};
 
-export default function ResumeProfileCard({legacy=false}:{legacy?:boolean}){
+export default function ResumeProfileCard(){
   const [profile,setProfile]=useState(()=>emptyResumeProfile());
   const [loaded,setLoaded]=useState(false);
   const [open,setOpen]=useState(false);
@@ -32,17 +32,17 @@ export default function ResumeProfileCard({legacy=false}:{legacy?:boolean}){
 
   const careers=[...profile.careers].sort((a,b)=>Number(b.current)-Number(a.current)||b.start.localeCompare(a.start));
   const recent=careers[0];
-  const heading=recent?[recent.company,recent.position].filter(Boolean).join(" · "):"이력서 공통 정보";
+  const heading=recent?[recent.company,recent.position].filter(Boolean).join(" · "):"기본정보·경력·학력·자격";
   const totalCareer=profileCareerDuration(careers);
-  const summary=[recent&&profileCareerPeriod(recent),totalCareer&&"총 경력 "+totalCareer,legacy&&"기존 사람인 이력서 보존"].filter(Boolean).join(" · ");
+  const summary=[recent&&profileCareerPeriod(recent),totalCareer&&"총 경력 "+totalCareer].filter(Boolean).join(" · ");
   return <>
     <div className="employment profile-employment">
       <span className="metric-icon violet"><Database size={18}/></span>
-      <div className="profile-employment-text"><strong>{heading}</strong><small>{summary}</small></div>
+      <div className="profile-employment-text"><strong>이력서 공통 정보</strong><small>{[heading,summary].filter(Boolean).join(" · ")}</small></div>
       <div className="profile-employment-actions">
         {recent&&<span className={`badge ${recent.current?"green":""}`}>{recent.current?"재직 중":"경력 종료"}</span>}
-        <button type="button" className="icon profile-settings" aria-label="이력서 공통 정보 설정"
-          title="이력서 공통 정보 설정" disabled={!loaded} onClick={()=>setOpen(true)}><Settings size={19}/></button>
+        <button type="button" className="outline profile-settings" aria-label="이력서 공통 정보 편집"
+          disabled={!loaded} onClick={()=>setOpen(true)}><Settings size={16}/> 편집</button>
       </div>
     </div>
     {error&&<p className="alert" role="alert">{error} <button className="quiet" type="button" onClick={()=>{setError("");setAttempt(value=>value+1);}}>다시 불러오기</button></p>}
@@ -131,7 +131,7 @@ function ProfileEditor({initial,onClose,onSave}:{
     onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <div className="editor-head">
       <div><div className="eyebrow">{preview?"STEP 02 / REVIEW":"STEP 01 / EDIT"}</div>
-        <h2 id="profile-editor-title">{preview?"저장 전 미리보기":"이력서 공통 정보"}</h2>
+        <h2 id="profile-editor-title">{preview?"저장 전 미리보기":"기본정보·경력·학력·자격"}</h2>
         <p>{preview?"저장할 기본정보와 경력 항목을 확인하세요.":"기본정보, 최종학력, 경력과 이력을 한곳에 기록하세요."}</p>
       </div>
       <button className="icon" type="button" aria-label="닫기" disabled={busy} onClick={onClose}><X size={22}/></button>

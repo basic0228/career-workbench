@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleHelp, ClipboardList, Columns3, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleHelp, ClipboardList, Code2, Copy, FileText, Folder, Layers3, LockKeyhole, Menu, Pencil, Plus, Search, Settings, Sparkles, Trash2, X } from "lucide-react";
 import {z} from "zod";
 import {useNotify} from "./notifications";
 import DocumentManager from "./document-manager";
 import MenuHelp from "./menu-help";
 import VersionEditor from "./version-editor";
-import ResumeProfileCard from "./resume-profile";
 import ProjectGroupEditor from "./project-group-editor";
 import ProjectManagementEditor from "./project-management-editor";
 import {formatProjectPeriod} from "../data/project-periods";
@@ -313,8 +312,7 @@ export default function Workbench({account,legacyLinks}: {
         {section==="projects"?<>
           <button type="button" className={track==="projects"?"active":""} aria-current={track==="projects"?"true":undefined}
             onClick={()=>go("projects")}>프로젝트 관리</button>
-          <button type="button" disabled={!groupSettings||projectDirty} onClick={()=>setGroupEditor(true)}>그룹 설정</button>
-          <label><span>프로젝트별 경험</span><select value={collectionId?"collection:"+collectionId:group?"group:"+group:""}
+          <label><span>연결된 경험 보기</span><select value={collectionId?"collection:"+collectionId:group?"group:"+group:""}
             onChange={event=>{
               const value=event.target.value;
               if(value.startsWith("collection:"))go("list","",value.slice(11));
@@ -341,7 +339,7 @@ export default function Workbench({account,legacyLinks}: {
         edit(value);setAttachmentDraft({files,onSaved});
       }}/></div>}
       {track==="intake"?null:track==="projects"?
-        (groupSettings&&ready?<ProjectManagementEditor settings={groupSettings} items={items} initialProject={projectFocus}
+        (groupSettings&&ready?<ProjectManagementEditor settings={groupSettings} items={items} initialProject={projectFocus} onManageGroups={()=>setGroupEditor(true)}
           onDirtyChange={setProjectDirty} onSave={(value,moved)=>{
             setGroupSettings(value);
             const byId=new Map(moved.map(item=>[item.id,item]));
@@ -379,14 +377,12 @@ export default function Workbench({account,legacyLinks}: {
         })}</div></>}
         {detailTab==="essay"&&<div className="stack">{item.essays.length?item.essays.map((e,i)=><section className="panel" key={i}><div className="section-line"><h2>{e.question}</h2><Badge value={e.usage}/></div><p className="pre">{e.text||"일화 미작성"}</p>{e.text&&<button className="outline" onClick={()=>copy(e.text)}><Copy size={15}/> 일화 복사</button>}</section>):<Empty>연결된 자소서 문항이 없습니다. 경험 수정에서 문항과 일화를 추가할 수 있습니다.</Empty>}</div>}
       </> : <>
-        {track==="list"&&!group&&!collection?<section className="hero"><div className="hero-inner"><div className="eyebrow"><span/> CAREER WORKSPACE</div><h1>경력 작업실</h1><p>프로젝트 근거부터 직무별 이력서와 자기소개서까지.</p><div className="hero-actions"><button className="primary" onClick={()=>go("compare")}>이력서 비교하기 <ArrowRight size={16}/></button><button className="outline" disabled={!ready} onClick={()=>startExperience()}><Plus size={16}/> 경험 추가</button></div></div><HeroArt/></section>:<div className="section-head"><div><div className="eyebrow">{track==="list"?"PROJECT ARCHIVE":track==="compare"?"RESUME VERSIONS":track==="essays"?"COVER LETTER":"EVIDENCE REVIEW"}</div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"모든 경험의 행동과 성과를 질문 카드로 정리하세요. 미검토 경험부터 보여드립니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>startExperience(group||(collection?.categories.length===1?collection.categories[0]:""))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 버전 추가</button>}</div>}
-        {track==="list"&&!group&&!collection&&<div className="metrics">
+        {<div className="section-head"><div><h1>{group||(collection?.name??tracks[track])}</h1><p>{track==="compare"?"같은 경험의 직무별 표현과 실제 사용 문구를 나란히 확인하세요.":track==="essays"?"문항별로 일화를 찾아 활용 상태를 추적하세요.":track==="review"?"모든 경험의 행동과 성과를 질문 카드로 정리하세요. 미검토 경험부터 보여드립니다.":collection?collection.categories.join(" · "):"프로젝트의 경험과 근거를 확인하세요."}</p></div>{track==="list"&&<button className="primary" disabled={!ready} onClick={()=>startExperience(group||(collection?.categories.length===1?collection.categories[0]:""))}><Plus size={17}/> 경험 추가</button>}{track==="compare"&&<button className="primary" disabled={!ready||!versionsReady} onClick={addVersion}><Plus size={17}/> 프리셋 추가</button>}</div>}
+        {track==="list"&&!group&&!collection&&<div className="metrics experience-metrics">
           <button onClick={()=>document.getElementById("experience-list")?.scrollIntoView({behavior:"smooth"})}><span className="metric-icon violet"><Folder size={20}/></span><span><small>등록 경험</small><strong>{items.length}<em>건</em></strong></span><ArrowDown size={15} className="metric-arrow"/></button>
-          <button onClick={()=>go("compare")}><span className="metric-icon cyan"><Columns3 size={20}/></span><span><small>이력서 버전</small><strong>{versionsReady?savedVersions.length:"–"}<em>종</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
           <button onClick={()=>go("review")}><span className="metric-icon gold"><ClipboardList size={20}/></span><span><small>질문 카드 미검토</small><strong>{items.filter(item=>!isQuestionReviewed(item)).length}<em>건</em></strong></span><ArrowUpRight size={15} className="metric-arrow"/></button>
         </div>}
         {track==="compare"&&<>
-          <ResumeProfileCard legacy={!!legacyLinks}/>
           <div className="version-grid four">{savedVersions.map(v=>{
             const preset=versions.find(entry=>entry.key===v.id);
             const title=preset&&v.revision===0?preset.title:v.title;
@@ -406,8 +402,9 @@ export default function Workbench({account,legacyLinks}: {
             </article>;
           })}</div>
           {versionsReady&&!savedVersions.length&&<Empty>등록된 버전이 없습니다. 기본 문장을 활용해 새 버전을 추가할 수 있습니다.</Empty>}
-          <div className="comparison-note"><div>기존 플랫폼 문구는 직접 확인 후 기록하세요. 원본이 비어 있으면 <strong>확인 필요</strong>로 표시됩니다.</div>{legacyLinks&&<div className="source-links"><a href={legacyLinks.saramin} target="_blank" rel="noreferrer">사람인 원본 <ArrowUpRight size={14}/></a><a href={legacyLinks.wanted} target="_blank" rel="noreferrer">원티드 원본 <ArrowUpRight size={14}/></a></div>}</div>
+
           <div className="tabbar"><button className={mode==="draft"?"active":""} onClick={()=>setMode("draft")}>재사용 초안</button><button className={mode==="original"?"active":""} onClick={()=>setMode("original")}>실제 사용 문구</button></div>
+          {mode==="original"&&<div className="comparison-note"><div>기존 플랫폼 문구는 직접 확인 후 기록하세요. 원본이 비어 있으면 <strong>확인 필요</strong>로 표시됩니다.</div>{legacyLinks&&<div className="source-links"><a href={legacyLinks.saramin} target="_blank" rel="noreferrer">사람인 원본 <ArrowUpRight size={14}/></a><a href={legacyLinks.wanted} target="_blank" rel="noreferrer">원티드 원본 <ArrowUpRight size={14}/></a></div>}</div>}
         </>}
         {track==="essays"&&<EssayGuide/>}
         {track==="review"&&displayed.length>0&&<section className="question-review-summary" aria-label="질문 카드 검토 현황">
@@ -415,7 +412,7 @@ export default function Workbench({account,legacyLinks}: {
           {!!unreviewed.length&&<button type="button" className="primary" onClick={()=>setQuestionReview(unreviewed[0])}><ClipboardList size={16}/> 미검토 경험부터 시작</button>}
         </section>}
         <section className="panel table-panel" id="experience-list">
-          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"경험별 질문 카드":"프로젝트 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2></div>
+          <div className="table-bar"><div><h2>{track==="compare"?"버전별 표현":track==="essays"?"문항별 활용 현황":track==="review"?"경험별 질문 카드":group||collection?"프로젝트 경험":"등록한 경험"} <span className="counter">{track==="essays"?displayed.flatMap(i=>i.essays).filter(e=>!question||e.question===question).length:displayed.length}</span></h2></div>
             <div className="filters"><label className="search"><Search size={17}/><input aria-label="경험 검색" value={query} onChange={e=>setQuery(e.target.value)} placeholder="경험 검색"/></label>
               {track==="essays"?<select aria-label="자소서 문항" value={question} onChange={e=>setQuestion(e.target.value)}><option value="">전체 문항</option>{[...new Set([...questions,...items.flatMap(i=>i.essays.map(e=>e.question))])].map(q=><option key={q}>{q}</option>)}</select>:<select aria-label="검증 상태" value={status} onChange={e=>setStatus(e.target.value)}><option value="">모든 상태</option>{states.map(s=><option key={s}>{s}</option>)}</select>}
             </div></div>
@@ -550,18 +547,6 @@ function RecordDelete({record,kind,onClose,onDelete}:{
       </div>
     </div>
   </dialog>;
-}
-
-function HeroArt() {
-  return <svg className="hero-art" viewBox="0 0 375 236" fill="none" aria-hidden="true">
-    <defs><pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" fill="#B1A9EF"/></pattern><linearGradient id="paper" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#F6F2FF"/></linearGradient></defs>
-    <circle cx="239" cy="116" r="113" fill="#E2DBFD"/><circle cx="239" cy="116" r="86" stroke="#C8BDF6" strokeDasharray="4 6"/>
-    <path d="M30 130h74v77H30zM275 17h83v65h-83z" fill="url(#dots)" opacity=".65"/>
-    <g transform="translate(201 51) rotate(12)"><rect width="114" height="139" rx="13" fill="#B3A4F0"/><path d="M20 28h74m-74 16h53m-53 17h68m-68 17h48" stroke="#E8E0FF" strokeWidth="4" strokeLinecap="round"/></g>
-    <g transform="translate(117 43) rotate(-8)"><rect x="2" y="6" width="144" height="152" rx="14" fill="#BBB0EA" opacity=".4"/><rect width="144" height="152" rx="14" fill="url(#paper)" stroke="#D4CAF7"/><rect x="17" y="19" width="29" height="29" rx="8" fill="#6B55D9"/><path d="M25 26h13v15H25zm3 5h7m-7 4h7" stroke="#fff" strokeWidth="1.3"/><path d="M57 26h64m-64 12h46M18 65h104M18 78h85" stroke="#B5A8E7" strokeWidth="4" strokeLinecap="round"/><rect x="17" y="96" width="110" height="37" rx="8" fill="#ECE7FA"/><path d="m26 116 4 4 7-8m10 4h66" stroke="#765EDC" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round"/></g>
-    <rect x="279" y="151" width="61" height="47" rx="11" fill="#6650D1"/><path d="M293 165h32m-16 0v19m-16-10h32m-32-9v19h32v-19" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/>
-    <path d="M83 73v19m-9-9h19m246 26v16m-8-8h16" stroke="#8D7AE0" strokeWidth="2" strokeLinecap="round"/><circle cx="104" cy="189" r="5" fill="#8D7AE0"/>
-  </svg>;
 }
 
 const experienceExamples={
