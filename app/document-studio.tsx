@@ -339,7 +339,7 @@ function DocumentPaper({version,kind,template,projects,common,profileAsOf,answer
     <div className="doc-body">
       {overview}
       {skillSection}
-      {(isResume||!isDeveloper)&&employment}
+      {employment}
       {common&&<ResumeCredentials profile={common}/>}
       <section className="doc-section">
         <h3>{compact?"주요 프로젝트":"프로젝트별 수행 내용"}</h3>
@@ -376,7 +376,6 @@ function DocumentPaper({version,kind,template,projects,common,profileAsOf,answer
         })}
         {!projects.length&&<p>문서에 포함할 경험을 선택해 주세요.</p>}
       </section>
-      {!isResume&&isDeveloper&&employment}
       {isResume&&<section className={`doc-section${answers.some(answer=>answer.text.trim())?"":" doc-empty-section"}`}><h3>자기소개서</h3>
         {answers.filter(answer=>answer.text.trim()).map(answer=><div className="doc-essay-answer" key={answer.id}>
           <h4>{answer.question}</h4><p>{answer.text}</p>
